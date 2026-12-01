@@ -1,8 +1,8 @@
 """
 Streamlit UI for the Pine Script Expert Agent — Pydantic AI v2.
 
-Key fix over v1: message history now includes BOTH user and assistant
-messages, so the model sees its own prior answers in multi-turn chats.
+The message history carries both user and assistant messages, so the model
+sees its own earlier answers in multi-turn chats.
 """
 
 import asyncio
@@ -12,8 +12,6 @@ import pickle
 from pathlib import Path
 
 import streamlit as st
-
-# v2 message types for proper history reconstruction
 from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, UserPromptPart
 
 from agent import references, run_agent
@@ -29,7 +27,7 @@ HISTORY_FILE = os.path.join(current_dir, "chat_history.pkl")
 
 
 # ---------------------------------------------------------------------------
-# Chat history persistence (pickle — swap for Harness Memory later)
+# Chat history persistence (pickle)
 # ---------------------------------------------------------------------------
 
 
@@ -52,13 +50,8 @@ def save_chat_history(messages: list[dict]) -> None:
 
 
 # ---------------------------------------------------------------------------
-# THE FIX: convert chat history to model messages including assistant turns
-#
-# v1 only did:  ModelRequest(parts=[UserPromptPart(content=...)])
-#               → model never saw its own prior answers
-#
-# v2 does both: ModelRequest  for user turns
-#               ModelResponse for assistant turns
+# Chat history → model messages: ModelRequest for user turns,
+# ModelResponse for assistant turns
 # ---------------------------------------------------------------------------
 
 
@@ -115,12 +108,11 @@ async def verify_setup():
 
 
 # ---------------------------------------------------------------------------
-# Query processing — v2: passes full history (user + assistant) to the model
+# Query processing — the full history (user + assistant) goes to the model
 # ---------------------------------------------------------------------------
 
 
 async def process_query(prompt: str, history: list[dict]):
-    # Build proper message history with BOTH user and assistant turns
     model_history = build_message_history(history) if history else None
 
     with st.spinner("Generating response..."):

@@ -205,7 +205,7 @@ def split_into_sections(markdown: str, url: str, page_title: str) -> list[dict]:
     chunk_idx = 0
     for raw in raw_sections:
         section_title = raw["title"]
-        # code_aware_split replaces recursive_character_split: preserves code blocks
+        # code_aware_split never splits inside a fenced code block
         chunks = code_aware_split(
             raw["content"], chunk_size=CHUNK_SIZE, chunk_overlap=CHUNK_OVERLAP
         )

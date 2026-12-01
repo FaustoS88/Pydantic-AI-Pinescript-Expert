@@ -156,8 +156,7 @@ class TestReferences:
 
 
 # ---------------------------------------------------------------------------
-# Agent wiring — v2: the tool is registered on the Capability, and the output
-# schema is `output_type` (was `result_type` in v1).
+# Agent wiring — the tool is registered on the Capability, and the output is text.
 # ---------------------------------------------------------------------------
 
 
@@ -170,8 +169,7 @@ class TestAgentWiring:
 
 
 # ---------------------------------------------------------------------------
-# Model routing — v2 moved this off Dependencies and onto resolve_model(),
-# which reads OPENROUTER_API_KEY at call time.
+# Model routing — resolve_model() reads OPENROUTER_API_KEY at call time.
 # ---------------------------------------------------------------------------
 
 

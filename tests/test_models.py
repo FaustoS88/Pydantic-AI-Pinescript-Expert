@@ -13,7 +13,7 @@ from agent import Dependencies
 
 class TestDependencies:
     def test_only_openai_and_pool(self) -> None:
-        """v2 trimmed Dependencies to the two fields tools actually read."""
+        """Dependencies holds only the two fields the retrieve tool reads."""
         field_names = {f.name for f in fields(Dependencies)}
         assert field_names == {"openai", "pool"}
 

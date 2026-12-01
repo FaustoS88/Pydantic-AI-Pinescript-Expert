@@ -44,8 +44,7 @@ logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
-# Dependencies — simplified: removed dead openrouter_api_key / use_openrouter
-# fields that were never read by any tool.
+# Dependencies
 # ---------------------------------------------------------------------------
 
 
@@ -60,10 +59,9 @@ class Dependencies:
 # ---------------------------------------------------------------------------
 # Capability: Pine Script RAG
 #
-# v1 had: monolithic system_prompt + @agent.tool + @agent.system_prompt
-# v2 has: one Capability bundling instructions + the retrieve tool.
+# One Capability bundles the expert instructions and the retrieve tool.
 #
-# defer_loading=False because this is the ONLY capability right now.
+# defer_loading is False (the default): this is the only capability with tools.
 # When you add more (e.g. syntax-validation, error-explanation), defer
 # THOSE and keep this one always-on.
 # ---------------------------------------------------------------------------
@@ -88,8 +86,6 @@ pinescript_rag = Capability(
         "7. Provide clear explanations of complex concepts with analogies when helpful\n"
         "8. When appropriate, mention TradingView-specific context"
     ),
-    # defer_loading=False  ← default; keeps the tool+instructions in every prompt.
-    # Flip to True when you add more capabilities and want progressive disclosure.
 )
 
 
@@ -157,12 +153,6 @@ def references(result: AgentRunResult[str]) -> int:
 
 # ---------------------------------------------------------------------------
 # The Agent — thin shell composing capabilities
-#
-# v1: Agent(model, deps_type, result_type, system_prompt, model_settings)
-#     + @agent.tool + @agent.system_prompt  (everything bolted on separately)
-#
-# v2: Agent(model, deps_type, output_type, capabilities=[...], model_settings)
-#     Everything is a capability. The agent is just the composition root.
 # ---------------------------------------------------------------------------
 
 pinescript_agent = Agent(
@@ -174,17 +164,14 @@ pinescript_agent = Agent(
         pinescript_rag,  # retrieve tool + expert instructions
     ],
     model_settings={
-        "temperature": LLM_TEMPERATURE,  # 0.2 — now actually applied every run
+        "temperature": LLM_TEMPERATURE,  # 0.2
         "max_tokens": LLM_MAX_TOKENS,  # 2000
     },
 )
 
 
 # ---------------------------------------------------------------------------
-# Model routing — v2 style
-#
-# v1: create_openrouter_model() → with agent.override(model=...): agent.run()
-# v2: resolve_model() → agent.run(model=...)  (no context manager needed)
+# Model routing — resolve_model(preset) picks the model for agent.run(); None keeps DEFAULT_MODEL
 # ---------------------------------------------------------------------------
 
 
@@ -220,7 +207,7 @@ def resolve_model(preset: str | None = None) -> OpenAIChatModel | None:
 
 
 # ---------------------------------------------------------------------------
-# Run helper — now accepts message_history for proper multi-turn
+# Run helper — message_history carries the earlier turns of a chat
 # ---------------------------------------------------------------------------
 
 
@@ -243,7 +230,6 @@ async def run_agent(question: str, preset: str | None = None, message_history=No
             deps = Dependencies(openai=openai, pool=pool)
             model = resolve_model(preset)
 
-            # v2: pass model= directly to run() — no override() context manager
             run_kwargs: dict = {"deps": deps}
             if model is not None:
                 run_kwargs["model"] = model
