@@ -168,12 +168,6 @@ class TestAgentWiring:
     def test_agent_output_type(self) -> None:
         assert pinescript_agent.output_type is str
 
-    def test_agent_uses_config_model(self) -> None:
-        from config import DEFAULT_MODEL
-
-        # Agent was initialised with DEFAULT_MODEL from config
-        assert DEFAULT_MODEL == "openai:gpt-4o-mini"
-
 
 # ---------------------------------------------------------------------------
 # Model routing — v2 moved this off Dependencies and onto resolve_model(),
