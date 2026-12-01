@@ -16,7 +16,7 @@ from dotenv import load_dotenv
 # v2 message types for proper history reconstruction
 from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, UserPromptPart
 
-from agent import run_agent
+from agent import references, run_agent
 from config import configured_key
 from db import database_connect, validate_schema
 
@@ -126,7 +126,7 @@ async def process_query(prompt: str, history: list[dict]):
         result = await run_agent(prompt, message_history=model_history)
     if result is None:
         raise RuntimeError("no response from the agent (details in the terminal log)")
-    return result.output.response, result.output.snippets_used
+    return result.output, references(result)
 
 
 # ---------------------------------------------------------------------------
@@ -179,7 +179,7 @@ for message in st.session_state.messages:
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
         if message["role"] == "assistant" and "snippets" in message:
-            st.caption(f"Used {message['snippets']} document references")
+            st.caption(f"Retrieved {message['snippets']} document references")
 
 # Handle new user input, typed or from an example button
 if prompt := st.chat_input("Ask about Pine Script") or example_prompt:
@@ -199,7 +199,7 @@ if prompt := st.chat_input("Ask about Pine Script") or example_prompt:
             response, snippets = asyncio.run(process_query(prompt, previous))
 
             placeholder.markdown(response)
-            st.caption(f"Used {snippets} document references")
+            st.caption(f"Retrieved {snippets} document references")
 
             st.session_state.messages.append(
                 {"role": "assistant", "content": response, "snippets": snippets}

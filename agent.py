@@ -17,9 +17,9 @@ from dataclasses import dataclass
 import asyncpg
 from dotenv import load_dotenv
 from openai import AsyncOpenAI
-from pydantic import BaseModel, Field
-from pydantic_ai import Agent, RunContext
+from pydantic_ai import Agent, AgentRunResult, RunContext
 from pydantic_ai.capabilities import Capability, Thinking
+from pydantic_ai.messages import ToolReturn, ToolReturnPart
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
 
@@ -50,17 +50,6 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
 logger = logging.getLogger(__name__)
-
-
-# ---------------------------------------------------------------------------
-# Output schema (unchanged)
-# ---------------------------------------------------------------------------
-
-
-class PineScriptResult(BaseModel):
-    query: str = Field(description="The original query")
-    response: str = Field(description="The generated response")
-    snippets_used: int = Field(description="Number of documentation snippets used")
 
 
 # ---------------------------------------------------------------------------
@@ -114,7 +103,7 @@ pinescript_rag = Capability(
 
 
 @pinescript_rag.tool
-async def retrieve(ctx: RunContext[Dependencies], search_query: str) -> str:
+async def retrieve(ctx: RunContext[Dependencies], search_query: str) -> ToolReturn:
     """Retrieve relevant Pine Script documentation using hybrid search.
 
     Pipeline: vector search (cosine > threshold) + BM25 → RRF fusion → MMR deduplication.
@@ -140,19 +129,39 @@ async def retrieve(ctx: RunContext[Dependencies], search_query: str) -> str:
         )
 
         if not docs:
-            return (
-                "No relevant documentation found in the database. "
-                "The database may need to be populated with Pine Script documentation."
+            return ToolReturn(
+                return_value=(
+                    "No relevant documentation found in the database. "
+                    "The database may need to be populated with Pine Script documentation."
+                ),
+                metadata=[],
             )
 
         logger.debug("Hybrid retrieval returned %d documents", len(docs))
 
-        return "\n\n".join(
-            f"# {doc.title}\nDocumentation URL: {doc.url}\n\n{doc.content}\n" for doc in docs
+        # the model sees return_value; the app counts the URLs in metadata as references
+        return ToolReturn(
+            return_value="\n\n".join(
+                f"# {doc.title}\nDocumentation URL: {doc.url}\n\n{doc.content}\n" for doc in docs
+            ),
+            metadata=[doc.url for doc in docs],
         )
     except Exception as e:
         logger.error("Error in retrieve tool: %s", e)
-        return f"Error retrieving documentation: {e!s}"
+        return ToolReturn(return_value=f"Error retrieving documentation: {e!s}", metadata=[])
+
+
+def references(result: AgentRunResult[str]) -> int:
+    """Count the distinct documentation chunks the retrieve tool returned during this run."""
+    return len(
+        {
+            url
+            for message in result.new_messages()
+            for part in message.parts
+            if isinstance(part, ToolReturnPart) and part.tool_name == "retrieve"
+            for url in part.metadata or ()
+        }
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -168,7 +177,7 @@ async def retrieve(ctx: RunContext[Dependencies], search_query: str) -> str:
 pinescript_agent = Agent(
     DEFAULT_MODEL,  # "openai:gpt-4o-mini"
     deps_type=Dependencies,
-    output_type=PineScriptResult,  # v2 naming (was result_type in old v1)
+    output_type=str,
     capabilities=[
         Thinking(effort=THINKING_EFFORT),  # extended reasoning, unified across providers
         pinescript_rag,  # retrieve tool + expert instructions
@@ -282,8 +291,8 @@ async def main():
 
     if result:
         print("\nResponse:")
-        print(result.output.response)  # v2: .output (was .data)
-        print(f"\nSnippets used: {result.output.snippets_used}")
+        print(result.output)  # v2: .output (was .data)
+        print(f"\nReferences: {references(result)}")
     else:
         print("No response received from the agent.")
 

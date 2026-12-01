@@ -49,7 +49,7 @@ async def query(question: str, preset: str | None) -> None:
         sys.exit("Error: no response from the agent (details in the log above).")
 
     print("\nResponse:")
-    print(result.output.response)
+    print(result.output)
 
 
 async def interactive(preset: str | None) -> None:
@@ -81,7 +81,7 @@ async def interactive(preset: str | None) -> None:
         if result is None:
             print("Error: no response from the agent (details in the log above).")
             continue
-        print("\n" + result.output.response)
+        print("\n" + result.output)
         history = result.all_messages()
 
 

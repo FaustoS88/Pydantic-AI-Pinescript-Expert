@@ -6,12 +6,14 @@ import inspect
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from pydantic_ai.messages import ModelRequest, ToolReturnPart
+from pydantic_ai.models.test import TestModel
 
 from agent import (
     Dependencies,
-    PineScriptResult,
     pinescript_agent,
     pinescript_rag,
+    references,
     resolve_model,
     retrieve,
     run_agent,
@@ -60,19 +62,21 @@ class TestRetrieveTool:
         ctx = _make_ctx(_make_deps())
 
         with patch("agent.hybrid_retrieve", AsyncMock(return_value=docs)):
-            result = await retrieve(ctx, "how to plot a line")
+            tool_return = await retrieve(ctx, "how to plot a line")
+        result = tool_return.return_value
 
         assert "plot()" in result
         assert "hline()" in result
         assert "Plots a line" in result
         assert "https://docs.tv/hline" in result
+        assert tool_return.metadata == ["https://docs.tv/plot", "https://docs.tv/hline"]
 
     @pytest.mark.asyncio
     async def test_returns_message_when_no_docs(self) -> None:
         ctx = _make_ctx(_make_deps())
 
         with patch("agent.hybrid_retrieve", AsyncMock(return_value=[])):
-            result = await retrieve(ctx, "nonexistent topic")
+            result = (await retrieve(ctx, "nonexistent topic")).return_value
 
         assert "No relevant documentation found" in result
 
@@ -99,7 +103,7 @@ class TestRetrieveTool:
         ctx = _make_ctx(_make_deps())
 
         with patch("agent.hybrid_retrieve", AsyncMock(side_effect=Exception("connection refused"))):
-            result = await retrieve(ctx, "test")
+            result = (await retrieve(ctx, "test")).return_value
 
         assert "Error" in result
         assert "connection refused" in result
@@ -110,11 +114,45 @@ class TestRetrieveTool:
         ctx = _make_ctx(_make_deps())
 
         with patch("agent.hybrid_retrieve", AsyncMock(return_value=docs)):
-            result = await retrieve(ctx, "variables")
+            result = (await retrieve(ctx, "variables")).return_value
 
         assert "# Variables" in result
         assert "https://docs.tv/var" in result
         assert "Use var to declare." in result
+
+
+# ---------------------------------------------------------------------------
+# references() — counts the chunks the retrieve tool returned during a run.
+# ---------------------------------------------------------------------------
+
+
+class TestReferences:
+    @pytest.mark.asyncio
+    async def test_counts_the_chunks_the_retrieve_tool_returned(self) -> None:
+        docs = [
+            _doc("https://docs.tv/plot", "plot()", "Plots a line on the chart."),
+            _doc("https://docs.tv/hline", "hline()", "Draws a horizontal line."),
+        ]
+
+        # TestModel calls the retrieve tool once, then answers in text
+        with patch("agent.hybrid_retrieve", AsyncMock(return_value=docs)):
+            result = await pinescript_agent.run(
+                "How do I plot a line?", deps=_make_deps(), model=TestModel()
+            )
+
+        assert references(result) == 2
+
+    def test_counts_a_chunk_returned_twice_once(self) -> None:
+        def tool_return(*urls: str) -> ToolReturnPart:
+            return ToolReturnPart(tool_name="retrieve", content="docs", metadata=list(urls))
+
+        result = MagicMock()
+        result.new_messages.return_value = [
+            ModelRequest(parts=[tool_return("https://docs.tv/a", "https://docs.tv/b")]),
+            ModelRequest(parts=[tool_return("https://docs.tv/b")]),
+        ]
+
+        assert references(result) == 2
 
 
 # ---------------------------------------------------------------------------
@@ -128,7 +166,7 @@ class TestAgentWiring:
         assert "retrieve" in pinescript_rag.get_toolset().tools
 
     def test_agent_output_type(self) -> None:
-        assert pinescript_agent.output_type == PineScriptResult
+        assert pinescript_agent.output_type is str
 
     def test_agent_uses_config_model(self) -> None:
         from config import DEFAULT_MODEL
