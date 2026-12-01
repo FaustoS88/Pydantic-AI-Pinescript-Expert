@@ -8,24 +8,21 @@ messages, so the model sees its own prior answers in multi-turn chats.
 import asyncio
 import os
 import pickle
-import sys
 from pathlib import Path
 
 import streamlit as st
 from dotenv import load_dotenv
-from openai import AsyncOpenAI
 
 # v2 message types for proper history reconstruction
 from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, UserPromptPart
 
-current_dir = Path(__file__).parent
-sys.path.append(str(current_dir))
-
-from agent import Dependencies, pinescript_agent, resolve_model  # noqa: E402
-from config import configured_key  # noqa: E402
-from db import database_connect, validate_schema  # noqa: E402
+from agent import run_agent
+from config import configured_key
+from db import database_connect, validate_schema
 
 load_dotenv()
+
+current_dir = Path(__file__).parent
 
 HISTORY_FILE = os.path.join(current_dir, "chat_history.pkl")
 
@@ -100,21 +97,20 @@ if "messages" not in st.session_state:
 
 
 async def verify_setup():
-    openai_api_key = configured_key("OPENAI_API_KEY")
-    if not openai_api_key:
+    if not configured_key("OPENAI_API_KEY"):
         st.sidebar.error("⚠️ OpenAI API key not configured.")
-        return False, None, 0
+        return False, 0
 
     try:
         async with database_connect(False) as pool:
             if await validate_schema(pool):
                 doc_count = await pool.fetchval("SELECT COUNT(*) FROM pinescript_docs")
-                return True, openai_api_key, doc_count
+                return True, doc_count
             st.sidebar.error("⚠️ Database schema invalid.")
-            return False, openai_api_key, 0
+            return False, 0
     except Exception as e:
         st.sidebar.error(f"⚠️ Database connection error: {e}")
-        return False, openai_api_key, 0
+        return False, 0
 
 
 # ---------------------------------------------------------------------------
@@ -123,22 +119,14 @@ async def verify_setup():
 
 
 async def process_query(prompt: str, history: list[dict]):
-    openai_client = AsyncOpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+    # Build proper message history with BOTH user and assistant turns
+    model_history = build_message_history(history) if history else None
 
-    async with database_connect(False) as pool:
-        deps = Dependencies(openai=openai_client, pool=pool)
-
-        # Build proper message history with BOTH user and assistant turns
-        model_history = build_message_history(history) if history else None
-
-        with st.spinner("Generating response..."):
-            result = await pinescript_agent.run(
-                prompt,
-                deps=deps,
-                message_history=model_history,
-                model=resolve_model(),  # OpenRouter when its key is set, like the CLI
-            )
-            return result.output.response, result.output.snippets_used
+    with st.spinner("Generating response..."):
+        result = await run_agent(prompt, message_history=model_history)
+    if result is None:
+        raise RuntimeError("no response from the agent (details in the terminal log)")
+    return result.output.response, result.output.snippets_used
 
 
 # ---------------------------------------------------------------------------
@@ -146,12 +134,11 @@ async def process_query(prompt: str, history: list[dict]):
 # ---------------------------------------------------------------------------
 
 st.sidebar.title("Status")
-setup_ok, api_key, doc_count = asyncio.run(verify_setup())
+setup_ok, doc_count = asyncio.run(verify_setup())
 
 if setup_ok:
     st.sidebar.success(f"✅ Database connected with {doc_count} documents")
-    masked = f"{api_key[:4]}...{api_key[-4:]}" if api_key and len(api_key) > 8 else "Not set"
-    st.sidebar.success(f"✅ OpenAI API key: {masked}")
+    st.sidebar.success("✅ OpenAI API key configured")
 else:
     st.sidebar.warning("⚠️ Setup incomplete. Check errors above.")
 
