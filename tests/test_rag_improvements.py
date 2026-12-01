@@ -35,7 +35,7 @@ def _doc(
     title: str = "Test",
     content: str = "test content",
     vector_score: float = 0.8,
-    bm25_score: float = 0.5,
+    text_score: float = 0.5,
     rrf_score: float = 0.0,
     embedding: list[float] | None = None,
 ) -> RetrievedDoc:
@@ -44,7 +44,7 @@ def _doc(
         title=title,
         content=content,
         vector_score=vector_score,
-        bm25_score=bm25_score,
+        text_score=text_score,
         rrf_score=rrf_score,
         embedding=embedding or [],
     )
@@ -82,11 +82,11 @@ class TestContextualChunkHeaders:
 
 
 class TestReciprocalRankFusion:
-    def test_fuses_vector_and_bm25_rankings(self):
+    def test_fuses_vector_and_full_text_rankings(self):
         docs = [
-            _doc(url="a", vector_score=0.9, bm25_score=0.1),
-            _doc(url="b", vector_score=0.5, bm25_score=0.9),
-            _doc(url="c", vector_score=0.7, bm25_score=0.5),
+            _doc(url="a", vector_score=0.9, text_score=0.1),
+            _doc(url="b", vector_score=0.5, text_score=0.9),
+            _doc(url="c", vector_score=0.7, text_score=0.5),
         ]
         result = reciprocal_rank_fusion(docs, alpha=0.5)
         assert len(result) == 3
@@ -95,19 +95,19 @@ class TestReciprocalRankFusion:
 
     def test_alpha_1_favors_vector(self):
         docs = [
-            _doc(url="vec_best", vector_score=0.99, bm25_score=0.01),
-            _doc(url="bm25_best", vector_score=0.01, bm25_score=0.99),
+            _doc(url="vec_best", vector_score=0.99, text_score=0.01),
+            _doc(url="text_best", vector_score=0.01, text_score=0.99),
         ]
         result = reciprocal_rank_fusion(docs, alpha=1.0)
         assert result[0].url == "vec_best"
 
-    def test_alpha_0_favors_bm25(self):
+    def test_alpha_0_favors_full_text(self):
         docs = [
-            _doc(url="vec_best", vector_score=0.99, bm25_score=0.01),
-            _doc(url="bm25_best", vector_score=0.01, bm25_score=0.99),
+            _doc(url="vec_best", vector_score=0.99, text_score=0.01),
+            _doc(url="text_best", vector_score=0.01, text_score=0.99),
         ]
         result = reciprocal_rank_fusion(docs, alpha=0.0)
-        assert result[0].url == "bm25_best"
+        assert result[0].url == "text_best"
 
     def test_empty_input(self):
         assert reciprocal_rank_fusion([]) == []
@@ -120,8 +120,8 @@ class TestReciprocalRankFusion:
 
     def test_equal_scores_stable(self):
         docs = [
-            _doc(url="a", vector_score=0.5, bm25_score=0.5),
-            _doc(url="b", vector_score=0.5, bm25_score=0.5),
+            _doc(url="a", vector_score=0.5, text_score=0.5),
+            _doc(url="b", vector_score=0.5, text_score=0.5),
         ]
         result = reciprocal_rank_fusion(docs, alpha=0.5)
         assert len(result) == 2
@@ -335,7 +335,7 @@ class TestHybridRetrievePipeline:
                     "content": "Exponential moving average.",
                     "embedding": str([0.1] * 1536),
                     "vector_score": 0.85,
-                    "bm25_score": 0.6,
+                    "text_score": 0.6,
                 },
             ]
         )
@@ -444,7 +444,7 @@ class TestHybridRetrievePipeline:
                 "content": "plot()",
                 "embedding": str([1.0, 0.01 * i]),
                 "vector_score": 0.99 - 0.01 * i,
-                "bm25_score": 0.0,
+                "text_score": 0.0,
             }
             for i in range(15)
         ]
@@ -455,7 +455,7 @@ class TestHybridRetrievePipeline:
                 "content": "ta.vwap(source)",
                 "embedding": str([0.4, 0.9]),
                 "vector_score": 0.41,
-                "bm25_score": 0.5,
+                "text_score": 0.5,
             }
         )
         pool_mock = AsyncMock()

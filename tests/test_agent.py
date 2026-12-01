@@ -45,7 +45,7 @@ def _doc(url: str, title: str, content: str) -> RetrievedDoc:
 # ---------------------------------------------------------------------------
 # retrieve() tool tests
 #
-# retrieve() delegates the whole vector (cosine > threshold) + BM25 → RRF → MMR
+# retrieve() delegates the whole vector + full-text (cosine > threshold) → RRF → MMR
 # pipeline to rag_utils.hybrid_retrieve (covered in test_rag_improvements), so these tests
 # patch it and assert the tool's own contract: the arguments it passes, formatting,
 # the empty case, and error handling.

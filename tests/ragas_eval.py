@@ -5,7 +5,7 @@ Usage:
                               [--retrieval baseline|tier1]
 
     --retrieval baseline  L2 vector search, no threshold (default)
-    --retrieval tier1     Hybrid cosine+BM25, RRF, similarity threshold, MMR
+    --retrieval tier1     Hybrid cosine+full-text, RRF, similarity threshold, MMR
 
 Prerequisites:
     pip install ragas datasets langchain-openai
@@ -71,7 +71,7 @@ SYSTEM_PROMPT = (
 )
 
 # ---------------------------------------------------------------------------
-# Retrieval — baseline (L2) or tier1 (hybrid cosine+BM25, threshold, MMR)
+# Retrieval — baseline (L2) or tier1 (hybrid cosine+full-text, threshold, MMR)
 # ---------------------------------------------------------------------------
 
 
@@ -103,7 +103,7 @@ async def retrieve_contexts_tier1(
     openai_client: AsyncOpenAI,
     pool: asyncpg.Pool,
 ) -> list[str]:
-    """Tier 1: hybrid cosine (> threshold) + BM25 → RRF → MMR."""
+    """Tier 1: hybrid vector + full-text (cosine > threshold) → RRF → MMR."""
     docs = await hybrid_retrieve(
         pool=pool,
         openai_client=openai_client,
@@ -342,7 +342,7 @@ def print_report(report: dict[str, Any], meta: dict[str, Any]) -> None:
 
 RETRIEVAL_METHODS = {
     "baseline": "L2 vector search (baseline — no threshold)",
-    "tier1": "Hybrid cosine (> threshold) + BM25 → RRF → MMR",
+    "tier1": "Hybrid vector + full-text (cosine > threshold) → RRF → MMR",
 }
 
 

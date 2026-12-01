@@ -1,7 +1,7 @@
 """Advanced RAG utilities — hybrid search, MMR deduplication.
 
 This module implements Tier 1 and Tier 2 RAG improvements:
-- Reciprocal Rank Fusion (RRF) for hybrid BM25 + vector search
+- Reciprocal Rank Fusion (RRF) for hybrid full-text + vector search
 - Maximal Marginal Relevance (MMR) for result diversity
 - Recursive character splitting with overlap
 - Contextual chunk headers
@@ -43,7 +43,7 @@ class RetrievedDoc:
     title: str
     content: str
     vector_score: float = 0.0  # cosine similarity (0-1)
-    bm25_score: float = 0.0  # ts_rank score
+    text_score: float = 0.0  # full-text ts_rank score
     rrf_score: float = 0.0  # fused score
     embedding: list[float] = field(default_factory=list)
 
@@ -76,13 +76,13 @@ def reciprocal_rank_fusion(
     docs: list[RetrievedDoc],
     alpha: float = HYBRID_SEARCH_ALPHA,
 ) -> list[RetrievedDoc]:
-    """Fuse vector and BM25 rankings using Reciprocal Rank Fusion.
+    """Fuse vector and full-text rankings using Reciprocal Rank Fusion.
 
-    Each doc gets:  score = alpha * (1 / (k + vector_rank)) + (1 - alpha) * (1 / (k + bm25_rank))
+    Each doc gets:  score = alpha * (1 / (k + vector_rank)) + (1 - alpha) * (1 / (k + text_rank))
 
     Args:
-        docs: Documents with vector_score and bm25_score already set.
-        alpha: Weight for vector vs BM25 (0.5 = equal).
+        docs: Documents with vector_score and text_score already set.
+        alpha: Weight for vector vs full-text (0.5 = equal).
 
     Returns:
         Documents sorted by fused RRF score (descending).
@@ -95,9 +95,9 @@ def reciprocal_rank_fusion(
     for rank, doc in enumerate(by_vector, start=1):
         doc.rrf_score = alpha * (1.0 / (RRF_K + rank))
 
-    # Rank by BM25 score (descending)
-    by_bm25 = sorted(docs, key=lambda d: d.bm25_score, reverse=True)
-    for rank, doc in enumerate(by_bm25, start=1):
+    # Rank by full-text score (descending)
+    by_text = sorted(docs, key=lambda d: d.text_score, reverse=True)
+    for rank, doc in enumerate(by_text, start=1):
         doc.rrf_score += (1.0 - alpha) * (1.0 / (RRF_K + rank))
 
     return sorted(docs, key=lambda d: d.rrf_score, reverse=True)
@@ -334,7 +334,7 @@ async def hybrid_retrieve(
     mmr_lambda: float = MMR_LAMBDA,
     enable_mmr: bool = True,
 ) -> list[RetrievedDoc]:
-    """Full hybrid retrieval pipeline: vector + BM25 candidates (cosine > threshold) → RRF → MMR.
+    """Hybrid retrieval pipeline: vector + full-text candidates (cosine > threshold) → RRF → MMR.
 
     Args:
         pool: asyncpg connection pool.
@@ -342,7 +342,7 @@ async def hybrid_retrieve(
         query: User's search query.
         embedding_model: OpenAI embedding model name.
         candidates: Candidates taken from each search, vector and full-text.
-        alpha: Hybrid search weight (1.0 = vector only, 0.0 = BM25 only).
+        alpha: Hybrid search weight (1.0 = vector only, 0.0 = full-text only).
         threshold: Minimum cosine similarity to keep a result.
         top_n: Final number of results to return.
         mmr_lambda: MMR diversity parameter.
@@ -374,7 +374,7 @@ async def hybrid_retrieve(
         )
         SELECT url, title, content, embedding,
                1 - (embedding <=> $1::vector) AS vector_score,
-               ts_rank(search_vector, terms.q) AS bm25_score
+               ts_rank(search_vector, terms.q) AS text_score
         FROM pinescript_docs, terms
         WHERE id IN (SELECT id FROM by_vector UNION SELECT id FROM by_text)
           AND 1 - (embedding <=> $1::vector) > $3
@@ -398,7 +398,7 @@ async def hybrid_retrieve(
                 title=row["title"],
                 content=row["content"],
                 vector_score=float(row["vector_score"]),
-                bm25_score=float(row["bm25_score"]),
+                text_score=float(row["text_score"]),
                 embedding=emb,
             )
         )
