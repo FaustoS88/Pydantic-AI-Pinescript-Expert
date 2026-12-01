@@ -68,8 +68,18 @@ WHERE search_vector IS NULL;
 CREATE INDEX IF NOT EXISTS idx_pinescript_docs_search
   ON pinescript_docs USING gin (search_vector);
 
--- Recreate HNSW index with cosine ops (drop L2 ops index first if exists)
-DROP INDEX IF EXISTS idx_pinescript_docs_embedding;
+-- Replace an HNSW index built without cosine ops; a cosine one stays as it is
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_indexes
+    WHERE schemaname = current_schema()
+      AND indexname = 'idx_pinescript_docs_embedding'
+      AND indexdef NOT LIKE '%vector_cosine_ops%'
+  ) THEN
+    DROP INDEX idx_pinescript_docs_embedding;
+  END IF;
+END $$;
 CREATE INDEX IF NOT EXISTS idx_pinescript_docs_embedding
   ON pinescript_docs USING hnsw (embedding vector_cosine_ops);
 

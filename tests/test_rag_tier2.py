@@ -283,3 +283,10 @@ class TestDBSchemaT2:
         assert "chunk_index" in DB_MIGRATION
         assert "content_type" in DB_MIGRATION
         assert "contextual_prefix" in DB_MIGRATION
+
+    def test_migration_drops_the_hnsw_index_only_without_cosine_ops(self):
+        # every crawl runs the migration, and an unconditional drop would rebuild the index
+        before_drop, _, _ = DB_MIGRATION.partition("DROP INDEX")
+        block = before_drop.rsplit("DO $$", 1)[-1]
+        assert "NOT LIKE '%vector_cosine_ops%'" in block
+        assert "END $$" not in block
