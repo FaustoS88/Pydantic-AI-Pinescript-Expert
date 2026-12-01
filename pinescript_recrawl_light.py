@@ -10,6 +10,9 @@ Usage:
     # Contextual re-crawl (code-aware split + LLM prefix per chunk):
     python pinescript_recrawl_light.py --contextual [--clear]
     # Cost: ~$5-10, Duration: ~20-30 min (1 LLM call per chunk via OpenRouter)
+
+--clear deletes the rows this crawl did not write, only after every page and chunk is stored.
+The script exits 1 when a page or chunk fails, or when nothing is stored.
 """
 
 from __future__ import annotations
@@ -225,16 +228,18 @@ async def process_and_store(
     title: str,
     markdown: str,
     contextual_client: AsyncOpenAI | None = None,
-) -> int:
+) -> tuple[list[str], int]:
     """Process a page: split → (optional contextual prefix) → embed → upsert.
 
-    Returns chunk count stored.
+    Returns the URLs of the chunks stored and the number of failures;
+    a page that yields no chunks counts as one failure.
     """
     sections = split_into_sections(markdown, url, title)
     if not sections:
-        return 0
+        return [], 1
 
-    inserted = 0
+    stored: list[str] = []
+    failed = 0
     for section in sections:
         raw_chunk = section.get("raw_chunk", section["content"])
         embed_content = section["content"]  # default: header + chunk
@@ -256,11 +261,13 @@ async def process_and_store(
                     embed_content = f"[Context: {prefix}]\n\n{raw_chunk}"
                 except Exception as exc:
                     logger.warning("Contextual prefix failed for %s, chunk skipped: %s", url, exc)
+                    failed += 1
                     continue
 
         embedding_text = f"title: {section['title']}\n\ncontent: {embed_content}"
         embedding = await generate_embedding(openai_client, embedding_text, sem)
         if not embedding:
+            failed += 1
             continue
 
         embedding_json = pydantic_core.to_json(embedding).decode()
@@ -288,22 +295,12 @@ async def process_and_store(
             section["content_type"],
             contextual_prefix,
         )
-        inserted += 1
+        stored.append(section["url"])
 
-    return inserted
-
-
-async def clear_database() -> None:
-    """Clear pinescript_docs table."""
-    logger.info("Clearing existing database entries...")
-    async with database_connect(False) as pool:
-        count = await pool.fetchval("SELECT COUNT(*) FROM pinescript_docs")
-        logger.info("Found %d existing records", count)
-        await pool.execute("DELETE FROM pinescript_docs")
-        logger.info("Deleted %d records", count)
+    return stored, failed
 
 
-async def run_recrawl() -> None:
+async def run_recrawl(clear: bool = False) -> None:
     openai_api_key = configured_key("OPENAI_API_KEY")
     if not openai_api_key:
         logger.error("OPENAI_API_KEY not set")
@@ -341,14 +338,15 @@ async def run_recrawl() -> None:
 
         if not urls:
             logger.error("No URLs found!")
-            return
+            sys.exit(1)
 
         # Step 2: crawl + process + store
         async with database_connect(True) as pool:
             await create_schema(pool)
             await run_migration(pool)
 
-            total_chunks = 0
+            stored_urls: list[str] = []
+            failures = 0
             for i, url in enumerate(urls, 1):
                 try:
                     logger.info("[%d/%d] Crawling: %s", i, len(urls), url)
@@ -356,9 +354,10 @@ async def run_recrawl() -> None:
 
                     if not markdown or len(markdown) < 50:
                         logger.warning("  → Empty or too short, skipping")
+                        failures += 1
                         continue
 
-                    chunks = await process_and_store(
+                    stored, failed = await process_and_store(
                         pool,
                         openai_client,
                         sem,
@@ -367,23 +366,39 @@ async def run_recrawl() -> None:
                         markdown,
                         contextual_client=contextual_client,
                     )
-                    total_chunks += chunks
-                    logger.info("  → %d chunks stored (total: %d)", chunks, total_chunks)
+                    stored_urls += stored
+                    failures += failed
+                    logger.info("  → %d chunks stored (total: %d)", len(stored), len(stored_urls))
 
                     # Rate limit: 1 second between pages
                     await asyncio.sleep(1)
 
                 except Exception as exc:
                     logger.error("  → Error: %s", exc)
+                    failures += 1
+
+            # --clear runs last, so a failed crawl leaves the old rows in place
+            if clear and stored_urls and not failures:
+                status = await pool.execute(
+                    "DELETE FROM pinescript_docs WHERE url <> ALL($1::text[])", stored_urls
+                )
+                logger.info("--clear removed the rows this crawl did not write (%s)", status)
 
             final_count = await pool.fetchval("SELECT COUNT(*) FROM pinescript_docs")
-            logger.info("Re-crawl complete — %d total chunks in database", final_count)
+            logger.info("Re-crawl finished — %d total chunks in database", final_count)
+
+    if failures or not stored_urls:
+        logger.error(
+            "Pages or chunks failed: %d, chunks stored: %d%s",
+            failures,
+            len(stored_urls),
+            "; --clear deleted nothing" if clear else "",
+        )
+        sys.exit(1)
 
 
 async def main() -> None:
-    if "--clear" in sys.argv:
-        await clear_database()
-    await run_recrawl()
+    await run_recrawl(clear="--clear" in sys.argv)
 
 
 if __name__ == "__main__":
