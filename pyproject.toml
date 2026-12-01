@@ -40,6 +40,11 @@ dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.4"]
 [project.urls]
 Repository = "https://github.com/FaustoS88/Pydantic-AI-Pinescript-Expert"
 
+[tool.setuptools]
+# No package: the scripts run from the cloned folder, so pip installs only the dependencies.
+py-modules = []
+packages = []
+
 [tool.ruff]
 line-length = 100
 target-version = "py311"
