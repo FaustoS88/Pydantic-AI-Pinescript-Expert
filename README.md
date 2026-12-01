@@ -350,10 +350,11 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 ## Acknowledgments
 
-- [Pydantic AI](https://ai.pydantic.dev/) for the agent framework
-- [TradingView](https://www.tradingview.com/) for the Pine Script language and documentation
-- [OpenAI](https://openai.com/) and [OpenRouter](https://openrouter.ai/) for LLM capabilities
-- [pgvector](https://github.com/pgvector/pgvector) for vector search functionality
+- [Archon V1](https://github.com/coleam00/Archon/tree/e2805b875/iterations/v1-single-agent) by [Cole Medin](https://github.com/coleam00), the Pydantic AI docs agent that inspired this project
+- [Pydantic AI](https://ai.pydantic.dev/) for the agent framework and the RAG example the database layer follows
+- [Crawl4AI](https://github.com/unclecode/crawl4ai) for crawling the docs
+- [TradingView](https://www.tradingview.com/) for Pine Script and its documentation
+- [pgvector](https://github.com/pgvector/pgvector) for vector search
+- [OpenAI](https://openai.com/) and [OpenRouter](https://openrouter.ai/) for the models
 - [Streamlit](https://streamlit.io/) for the web interface
-
-This project uses Crawl4AI (https://github.com/unclecode/crawl4ai) for web data extraction.
+- This product includes software developed by UncleCode (https://x.com/unclecode) as part of the Crawl4AI project (https://github.com/unclecode/crawl4ai).
