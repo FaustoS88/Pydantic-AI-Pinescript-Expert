@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import os
 import sys
 from dataclasses import dataclass
 
@@ -51,35 +50,6 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
 logger = logging.getLogger(__name__)
-
-
-# ---------------------------------------------------------------------------
-# API key helper
-# ---------------------------------------------------------------------------
-
-
-def get_openai_api_key() -> str:
-    """Get OpenAI API key with validation and interactive prompt if needed."""
-    openai_api_key = configured_key("OPENAI_API_KEY")
-
-    if not openai_api_key:
-        logger.warning("OPENAI_API_KEY is not set or has a placeholder value.")
-        print("Please enter your OpenAI API key:")
-        openai_api_key = input("> ")
-        if not openai_api_key:
-            raise ValueError("OpenAI API key is required to continue.")
-        os.environ["OPENAI_API_KEY"] = openai_api_key
-
-        env_path = os.path.join(os.path.dirname(__file__), ".env")
-        try:
-            from dotenv import set_key
-
-            set_key(env_path, "OPENAI_API_KEY", openai_api_key)
-            logger.info("Updated OPENAI_API_KEY in %s", env_path)
-        except ImportError:
-            logger.warning("Could not update .env — dotenv.set_key not available")
-
-    return openai_api_key
 
 
 # ---------------------------------------------------------------------------
@@ -266,8 +236,7 @@ async def run_agent(question: str, preset: str | None = None, message_history=No
     """
     logger.info("Running agent with question: %s", question)
 
-    openai_api_key = get_openai_api_key()
-    openai = AsyncOpenAI(api_key=openai_api_key)
+    openai = AsyncOpenAI()
 
     try:
         async with database_connect(False) as pool:

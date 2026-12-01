@@ -3,6 +3,7 @@
 
 import argparse
 import asyncio
+import sys
 
 
 async def check_database():
@@ -94,6 +95,15 @@ def main(argv: list[str] | None = None) -> None:
     interactive_parser.add_argument("--model", help=model_help)
     commands.add_parser("check", help="check the database schema and count the documents")
     args = parser.parse_args(argv)
+
+    if args.command != "check":
+        from config import configured_key
+
+        if not configured_key("OPENAI_API_KEY"):
+            sys.exit(
+                "OPENAI_API_KEY is missing or a placeholder: "
+                "add your key to .env or export it in the shell."
+            )
 
     if args.command == "query":
         asyncio.run(query(" ".join(args.question), args.model))
