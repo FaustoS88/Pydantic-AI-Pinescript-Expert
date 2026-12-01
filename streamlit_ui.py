@@ -11,7 +11,6 @@ import pickle
 from pathlib import Path
 
 import streamlit as st
-from dotenv import load_dotenv
 
 # v2 message types for proper history reconstruction
 from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, UserPromptPart
@@ -19,8 +18,6 @@ from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, UserProm
 from agent import references, run_agent
 from config import configured_key
 from db import database_connect, validate_schema
-
-load_dotenv()
 
 current_dir = Path(__file__).parent
 

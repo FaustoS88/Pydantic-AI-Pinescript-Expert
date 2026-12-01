@@ -15,7 +15,6 @@ import sys
 from dataclasses import dataclass
 
 import asyncpg
-from dotenv import load_dotenv
 from openai import AsyncOpenAI
 from pydantic_ai import Agent, AgentRunResult, RunContext
 from pydantic_ai.capabilities import Capability, Thinking
@@ -42,8 +41,6 @@ from config import (
 )
 from db import database_connect
 from rag_utils import hybrid_retrieve
-
-load_dotenv()
 
 logging.basicConfig(
     level=logging.INFO,
