@@ -224,7 +224,7 @@ pinescript_agent = Agent(
 async def database_connect(create_db: bool = False) -> AsyncGenerator[asyncpg.Pool, None]:
     """Connect to the pgvector database."""
     db_url = os.getenv("DATABASE_URL", DEFAULT_DATABASE_URL)
-    logger.info("Connecting to database: %s", db_url)
+    logger.info("Connecting to database")
     try:
         pool = await asyncpg.create_pool(db_url)
         logger.info("Database connection established")
