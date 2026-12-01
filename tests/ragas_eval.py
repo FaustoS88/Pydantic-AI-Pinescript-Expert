@@ -295,7 +295,6 @@ def build_report(
                 "question": it["question"],
                 "faithfulness": it.get("faithfulness"),
                 "context_precision": it.get(cp_key),
-                "answer_relevancy": it.get("answer_relevancy"),
             }
             for it in worst
         ],
@@ -409,10 +408,7 @@ async def run_evaluation(output_path: Path, retrieval_mode: str = "baseline") ->
                 cat = entry["category"]
                 logger.info("[%d/%d] %s — %s", i, len(testset), cat, q[:60])
 
-                if retrieval_mode == "tier1":
-                    ctx_chunks = await retrieve_fn(q, openai_client, pool)
-                else:
-                    ctx_chunks = await retrieve_fn(q, openai_client, pool)
+                ctx_chunks = await retrieve_fn(q, openai_client, pool)
                 answer = await generate_answer(q, ctx_chunks, http_client)
 
                 questions.append(q)
