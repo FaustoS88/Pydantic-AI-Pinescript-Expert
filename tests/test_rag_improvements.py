@@ -308,7 +308,7 @@ class TestCrawlerChunking:
             assert "Section:" in sec["content"]
 
     def test_split_long_section_into_multiple_chunks(self):
-        # Create a section longer than CHUNK_SIZE (500 chars)
+        # Create a section longer than CHUNK_SIZE (1000 chars by default)
         long_content = "This is a detailed explanation. " * 50  # ~1600 chars
         markdown = f"# Page\n\n## Big Section\n\n{long_content}"
         sections = split_into_sections(markdown, "https://docs.tv/page", "Page")

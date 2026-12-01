@@ -4,7 +4,7 @@ Covers:
 - code_aware_split: 8 tests
 - generate_contextual_prefix: 4 tests (mocked LLM)
 - detect_content_type: 4 tests
-- DB schema Tier 2 columns: 4 tests
+- DB schema Tier 2 columns: 5 tests
 """
 
 from __future__ import annotations
