@@ -162,10 +162,10 @@ async def create_schema(pool):
     try:
         async with pool.acquire() as conn, conn.transaction():
             await conn.execute(DB_SCHEMA)
-        print("Database schema created successfully")
+        logger.info("Database schema created successfully")
         return True
     except Exception as e:
-        print(f"Error creating schema: {e}")
+        logger.error("Error creating schema: %s", e)
         return False
 
 
@@ -183,10 +183,10 @@ async def run_migration(pool):
     try:
         async with pool.acquire() as conn, conn.transaction():
             await conn.execute(DB_MIGRATION)
-        print("Migration completed successfully")
+        logger.info("Migration completed successfully")
         return True
     except Exception as e:
-        print(f"Error running migration: {e}")
+        logger.error("Error running migration: %s", e)
         return False
 
 

@@ -66,6 +66,20 @@ class TestConnectionErrors:
         assert "Error connecting to database: refused" in caplog.text
 
 
+class TestSchemaSteps:
+    async def test_success_goes_to_the_log(self, caplog: pytest.LogCaptureFixture) -> None:
+        # the crawler's log goes to stderr, so the schema steps use the logger too
+        conn = MagicMock(execute=AsyncMock())
+        pool = MagicMock()
+        pool.acquire.return_value.__aenter__.return_value = conn
+
+        with caplog.at_level(logging.INFO):
+            assert await db.create_schema(pool)
+            assert await db.run_migration(pool)
+        assert "Database schema created successfully" in caplog.text
+        assert "Migration completed successfully" in caplog.text
+
+
 class TestCommandLine:
     async def test_list_passes_the_limit(self, monkeypatch: pytest.MonkeyPatch) -> None:
         pool = _fake_pool(monkeypatch)
