@@ -360,20 +360,22 @@ async def hybrid_retrieve(
 
     # 2. Candidates: the closest chunks by vector plus the best full-text matches
     sql = """
-        WITH by_vector AS (
+        WITH terms AS (  -- any of the question's words, not all of them
+            SELECT replace(plainto_tsquery('english', $2)::text, '&', '|')::tsquery AS q
+        ), by_vector AS (
             SELECT id FROM pinescript_docs
             ORDER BY 1 - (embedding <=> $1::vector) DESC
             LIMIT $4
         ), by_text AS (
-            SELECT id FROM pinescript_docs
-            WHERE search_vector @@ plainto_tsquery('english', $2)
-            ORDER BY ts_rank(search_vector, plainto_tsquery('english', $2)) DESC, id
+            SELECT id FROM pinescript_docs, terms
+            WHERE search_vector @@ terms.q
+            ORDER BY ts_rank(search_vector, terms.q) DESC, id
             LIMIT $4
         )
         SELECT url, title, content, embedding,
                1 - (embedding <=> $1::vector) AS vector_score,
-               ts_rank(search_vector, plainto_tsquery('english', $2)) AS bm25_score
-        FROM pinescript_docs
+               ts_rank(search_vector, terms.q) AS bm25_score
+        FROM pinescript_docs, terms
         WHERE id IN (SELECT id FROM by_vector UNION SELECT id FROM by_text)
           AND 1 - (embedding <=> $1::vector) > $3
         ORDER BY vector_score DESC

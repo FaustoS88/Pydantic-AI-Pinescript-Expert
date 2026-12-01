@@ -408,7 +408,25 @@ class TestHybridRetrievePipeline:
 
         # full-text matches are selected as candidates, not only scored
         sql = pool_mock.fetch.call_args[0][0]
-        assert "WHERE search_vector @@ plainto_tsquery('english', $2)" in sql
+        assert "WHERE search_vector @@ terms.q" in sql
+
+    @pytest.mark.asyncio
+    async def test_full_text_query_joins_words_with_or(self):
+        embedding_obj = MagicMock()
+        embedding_obj.data = [MagicMock(embedding=[0.1] * 1536)]
+        openai_mock = AsyncMock()
+        openai_mock.embeddings.create = AsyncMock(return_value=embedding_obj)
+
+        pool_mock = AsyncMock()
+        pool_mock.fetch = AsyncMock(return_value=[])
+
+        await hybrid_retrieve(
+            pool=pool_mock, openai_client=openai_mock, query="How does ta.vwap work?"
+        )
+
+        # plainto_tsquery joins the words with & (AND); the full-text search uses | (OR)
+        sql = pool_mock.fetch.call_args[0][0]
+        assert "replace(plainto_tsquery('english', $2)::text, '&', '|')::tsquery" in sql
 
     @pytest.mark.asyncio
     async def test_a_chunk_found_only_by_full_text_reaches_the_results(self):
