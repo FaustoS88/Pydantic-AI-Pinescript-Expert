@@ -9,9 +9,7 @@ Architecture:
 
 from __future__ import annotations
 
-import asyncio
 import logging
-import sys
 from dataclasses import dataclass
 
 import asyncpg
@@ -265,30 +263,3 @@ async def run_agent(question: str, preset: str | None = None, message_history=No
     except Exception as e:
         logger.error("Error running agent: %s", e)
         return None
-
-
-# ---------------------------------------------------------------------------
-# CLI entry point
-# ---------------------------------------------------------------------------
-
-
-async def main():
-    """Run the agent from the command line."""
-    if len(sys.argv) > 1:
-        question = " ".join(sys.argv[1:])
-    else:
-        question = "How do I define a variable in Pine Script v6?"
-
-    print(f"Question: {question}")
-    result = await run_agent(question)
-
-    if result:
-        print("\nResponse:")
-        print(result.output)  # v2: .output (was .data)
-        print(f"\nReferences: {references(result)}")
-    else:
-        print("No response received from the agent.")
-
-
-if __name__ == "__main__":
-    asyncio.run(main())
