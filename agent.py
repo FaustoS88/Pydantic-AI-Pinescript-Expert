@@ -42,10 +42,6 @@ from config import (
 from db import database_connect
 from rag_utils import hybrid_retrieve
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-)
 logger = logging.getLogger(__name__)
 
 

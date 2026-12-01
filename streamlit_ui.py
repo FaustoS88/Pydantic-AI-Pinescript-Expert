@@ -6,6 +6,7 @@ messages, so the model sees its own prior answers in multi-turn chats.
 """
 
 import asyncio
+import logging
 import os
 import pickle
 from pathlib import Path
@@ -18,6 +19,9 @@ from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, UserProm
 from agent import references, run_agent
 from config import configured_key
 from db import database_connect, validate_schema
+
+# the agent's steps and errors go to the terminal log
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 
 current_dir = Path(__file__).parent
 

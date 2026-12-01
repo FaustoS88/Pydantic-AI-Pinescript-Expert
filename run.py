@@ -3,6 +3,7 @@
 
 import argparse
 import asyncio
+import logging
 import sys
 
 
@@ -105,6 +106,10 @@ def main(argv: list[str] | None = None) -> None:
                 "OPENAI_API_KEY is missing or a placeholder: "
                 "add your key to .env or export it in the shell."
             )
+        # the agent logs its steps and errors; check prints only its own result
+        logging.basicConfig(
+            level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+        )
 
     if args.command == "query":
         asyncio.run(query(" ".join(args.question), args.model))

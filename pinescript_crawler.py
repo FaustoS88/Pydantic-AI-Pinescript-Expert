@@ -50,11 +50,6 @@ from rag_utils import (
     prepend_chunk_header,
 )
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s %(levelname)s %(name)s — %(message)s",
-    datefmt="%H:%M:%S",
-)
 logger = logging.getLogger("crawler")
 
 BASE_URL = "https://www.tradingview.com/pine-script-docs"
@@ -441,6 +436,11 @@ async def main(argv: list[str] | None = None) -> None:
         help="delete the rows this crawl did not write, once every page and chunk is stored",
     )
     args = parser.parse_args(argv)
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s — %(message)s",
+        datefmt="%H:%M:%S",
+    )
     await run_crawl(clear=args.clear, contextual=args.contextual, browser=args.browser)
 
 
