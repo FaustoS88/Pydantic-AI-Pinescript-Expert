@@ -61,13 +61,16 @@ docker run --name pinescript-pgvector \
   -d pgvector/pgvector:pg16
    ```
    
-3. **Install requirements and set up the environment**
+3. **Install the dependencies and create your `.env`**
 
    ```bash
-   python setup.py
+   python -m venv venv
    source venv/bin/activate  # on Windows: venv\Scripts\activate
-   # Edit the created .env file with your API keys
+   pip install .
+   cp -n .env.example .env   # then add your API keys
    ```
+
+   `pip install .` installs the dependencies only; the scripts run from this folder.
 
 4. **Initialize the database**
 
@@ -226,7 +229,7 @@ the retriever finds the right chunks 92% of the time — the remaining gap is a 
 (docs lack complete strategy templates), not a retrieval problem.
 
 **Tier 1 improvements** ([docs](docs/RAG_IMPROVEMENTS.md)):
-hybrid BM25+vector search, similarity threshold, cross-encoder reranking (available, off in the agent because it lowered faithfulness), recursive chunking with overlap, MMR deduplication, contextual chunk headers
+hybrid BM25+vector search, similarity threshold, recursive chunking with overlap, MMR deduplication, contextual chunk headers
 
 **Tier 2 improvements** ([docs](docs/RAG_IMPROVEMENTS_TIER2.md)):
 code-aware chunking (fenced blocks never split), Anthropic Contextual Retrieval (LLM prefix per chunk at crawl time), content type detection, metadata columns
@@ -293,7 +296,7 @@ All presets route through [OpenRouter](https://openrouter.ai/) — add your API 
 
 ### Environment Variables
 
-Copy `.env.example` to `.env` (`setup.py` does it) and fill in your keys. A variable missing from `.env` can also come from the environment; when the API keys or `DATABASE_URL` are set in both, the app and the crawlers use the `.env` value. Only `OPENAI_API_KEY` is required, and the `DATABASE_URL` default matches the Docker command in the Quick Start.
+Copy `.env.example` to `.env` and fill in your keys. A variable missing from `.env` can also come from the environment; when the API keys or `DATABASE_URL` are set in both, the app and the crawlers use the `.env` value. Only `OPENAI_API_KEY` is required, and the `DATABASE_URL` default matches the Docker command in the Quick Start.
 
 | Variable | Default | What it does |
 |----------|---------|--------------|
@@ -312,7 +315,6 @@ Copy `.env.example` to `.env` (`setup.py` does it) and fill in your keys. A vari
 | `PINESCRIPT_HYBRID_ALPHA` | `0.5` | Vector vs BM25 weight in the rank fusion (1.0 = vector only) |
 | `PINESCRIPT_RERANK_TOP_N` | `15` | Chunks given to the agent per search |
 | `PINESCRIPT_MMR_LAMBDA` | `0.7` | Relevance vs diversity when picking them (1.0 = relevance only) |
-| `PINESCRIPT_RERANK_MODEL` | `cross-encoder/ms-marco-MiniLM-L-6-v2` | Cross-encoder for reranking, which the agent leaves off ([Tier 1](docs/ragas_tier1_comparison.md)) |
 | `PINESCRIPT_CHUNK_SIZE` | `1000` | Chunk size in characters when crawling |
 | `PINESCRIPT_CHUNK_OVERLAP` | `100` | Characters shared by neighbouring chunks when crawling |
 | `PINESCRIPT_CONTEXTUAL_MODEL` | `openai/gpt-4.1-mini` | OpenRouter model that writes each chunk's context with `--contextual` |

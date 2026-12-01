@@ -1,8 +1,7 @@
-"""Advanced RAG utilities — hybrid search, cross-encoder reranking, MMR deduplication.
+"""Advanced RAG utilities — hybrid search, MMR deduplication.
 
 This module implements Tier 1 and Tier 2 RAG improvements:
 - Reciprocal Rank Fusion (RRF) for hybrid BM25 + vector search
-- Cross-encoder reranking with sentence-transformers
 - Maximal Marginal Relevance (MMR) for result diversity
 - Recursive character splitting with overlap
 - Contextual chunk headers
@@ -27,7 +26,6 @@ from config import (
     HYBRID_SEARCH_ALPHA,
     MAX_PAGE_CONTEXT_CHARS,
     MMR_LAMBDA,
-    RERANK_MODEL,
     RERANK_TOP_N,
     RETRIEVAL_CANDIDATES,
     SIMILARITY_THRESHOLD,
@@ -50,7 +48,6 @@ class RetrievedDoc:
     vector_score: float = 0.0  # cosine similarity (0-1)
     bm25_score: float = 0.0  # ts_rank score
     rrf_score: float = 0.0  # fused score
-    rerank_score: float = 0.0  # cross-encoder score
     embedding: list[float] = field(default_factory=list)
 
 
@@ -128,65 +125,6 @@ def apply_similarity_threshold(
             len(filtered),
         )
     return filtered
-
-
-# ---------------------------------------------------------------------------
-# 4. Cross-Encoder Reranking
-# ---------------------------------------------------------------------------
-
-_cross_encoder = None
-
-
-def _get_cross_encoder():
-    """Lazy-load the cross-encoder model (heavy import)."""
-    global _cross_encoder
-    if _cross_encoder is None:
-        try:
-            from sentence_transformers import CrossEncoder
-
-            logger.info("Loading cross-encoder model: %s", RERANK_MODEL)
-            _cross_encoder = CrossEncoder(RERANK_MODEL)
-            logger.info("Cross-encoder loaded successfully")
-        except ImportError:
-            logger.warning(
-                "sentence-transformers not installed — reranking disabled. "
-                "Install with: pip install sentence-transformers"
-            )
-            _cross_encoder = False  # sentinel: tried and failed
-    return _cross_encoder if _cross_encoder is not False else None
-
-
-def rerank_docs(
-    query: str,
-    docs: list[RetrievedDoc],
-    top_n: int = RERANK_TOP_N,
-) -> list[RetrievedDoc]:
-    """Rerank documents using a cross-encoder model.
-
-    Args:
-        query: The user's search query.
-        docs: Candidate documents from retrieval.
-        top_n: Number of results to return after reranking.
-
-    Returns:
-        Top-n documents sorted by cross-encoder relevance score.
-    """
-    if not docs:
-        return []
-
-    encoder = _get_cross_encoder()
-    if encoder is None:
-        logger.debug("Cross-encoder unavailable, returning docs as-is")
-        return docs[:top_n]
-
-    pairs = [[query, doc.content] for doc in docs]
-    scores = encoder.predict(pairs)
-
-    for doc, score in zip(docs, scores, strict=True):
-        doc.rerank_score = float(score)
-
-    reranked = sorted(docs, key=lambda d: d.rerank_score, reverse=True)
-    return reranked[:top_n]
 
 
 # ---------------------------------------------------------------------------
@@ -421,10 +359,9 @@ async def hybrid_retrieve(
     threshold: float = SIMILARITY_THRESHOLD,
     top_n: int = RERANK_TOP_N,
     mmr_lambda: float = MMR_LAMBDA,
-    enable_rerank: bool = True,
     enable_mmr: bool = True,
 ) -> list[RetrievedDoc]:
-    """Full hybrid retrieval pipeline: vector + BM25 → RRF → threshold → rerank → MMR.
+    """Full hybrid retrieval pipeline: vector (cosine > threshold) + BM25 → RRF → MMR.
 
     Args:
         pool: asyncpg connection pool.
@@ -436,8 +373,6 @@ async def hybrid_retrieve(
         threshold: Minimum cosine similarity to keep a result.
         top_n: Final number of results to return.
         mmr_lambda: MMR diversity parameter.
-        enable_rerank: Whether to use cross-encoder reranking; the agent passes False
-            because it lowered faithfulness in the Tier 1 evaluation.
         enable_mmr: Whether to use MMR deduplication.
 
     Returns:
@@ -486,11 +421,7 @@ async def hybrid_retrieve(
     # 4. Reciprocal Rank Fusion
     docs = reciprocal_rank_fusion(docs, alpha=alpha)
 
-    # 5. Cross-encoder reranking
-    if enable_rerank:
-        docs = rerank_docs(query, docs, top_n=min(top_n * 2, len(docs)))
-
-    # 6. MMR deduplication
+    # 5. MMR deduplication
     if enable_mmr and query_embedding:
         docs = mmr_select(query_embedding, docs, top_n=top_n, lambda_param=mmr_lambda)
     else:

@@ -9,7 +9,7 @@ Make sure you have Python 3.11+ installed, then:
 
 ```bash
 # Install dependencies
-pip install -r requirements.txt
+pip install .
 
 # Create .env file with API keys
 cp .env.example .env

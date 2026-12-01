@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,14 +7,13 @@ name = "pydantic-ai-pinescript-expert"
 version = "0.1.0"
 description = "AI agent for answering PineScript v6 questions using RAG over the official docs"
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
 requires-python = ">=3.11"
 authors = [{ name = "FaustoS88" }]
 keywords = ["pinescript", "tradingview", "pydantic-ai", "rag", "agent", "openai"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Topic :: Office/Business :: Financial",
@@ -30,7 +29,6 @@ dependencies = [
     "crawl4ai>=0.4.247",
     "beautifulsoup4>=4.12.0",
     "html2text>=2020.1.16",
-    "sentence-transformers>=3.0.0",
     "numpy>=1.26.0",
 ]
 
@@ -39,6 +37,11 @@ dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.4"]
 
 [project.urls]
 Repository = "https://github.com/FaustoS88/Pydantic-AI-Pinescript-Expert"
+
+[tool.setuptools]
+# No package: the scripts run from the cloned folder, so pip installs only the dependencies.
+py-modules = []
+packages = []
 
 [tool.ruff]
 line-length = 100

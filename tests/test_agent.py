@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -16,7 +17,7 @@ from agent import (
     run_agent,
 )
 from config import EMBEDDING_MODEL, OPENROUTER_DEFAULT_MODEL
-from rag_utils import RetrievedDoc
+from rag_utils import RetrievedDoc, hybrid_retrieve
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -42,9 +43,9 @@ def _doc(url: str, title: str, content: str) -> RetrievedDoc:
 # ---------------------------------------------------------------------------
 # retrieve() tool tests
 #
-# retrieve() delegates the whole vector + BM25 → RRF → threshold → MMR pipeline
-# (reranking off) to rag_utils.hybrid_retrieve (covered in test_rag_improvements),
-# so these tests patch it and assert the tool's own contract: formatting,
+# retrieve() delegates the whole vector (cosine > threshold) + BM25 → RRF → MMR
+# pipeline to rag_utils.hybrid_retrieve (covered in test_rag_improvements), so these tests
+# patch it and assert the tool's own contract: the arguments it passes, formatting,
 # the empty case, and error handling.
 # ---------------------------------------------------------------------------
 
@@ -90,7 +91,8 @@ class TestRetrieveTool:
         assert kwargs["pool"] is deps.pool
         assert kwargs["openai_client"] is deps.openai
         assert kwargs["embedding_model"] == EMBEDDING_MODEL
-        assert kwargs["enable_rerank"] is False
+        # The patch accepts any keyword, so check them against the real signature.
+        inspect.signature(hybrid_retrieve).bind(*fake_retrieve.call_args.args, **kwargs)
 
     @pytest.mark.asyncio
     async def test_handles_retrieval_error(self) -> None:

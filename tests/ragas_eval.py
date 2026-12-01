@@ -4,8 +4,8 @@ Usage:
     python tests/ragas_eval.py [--output results/baseline_YYYYMMDD.json]
                               [--retrieval baseline|tier1]
 
-    --retrieval baseline  L2 vector search, no threshold, no reranking (default)
-    --retrieval tier1     Hybrid cosine+BM25, RRF, similarity threshold, cross-encoder rerank, MMR
+    --retrieval baseline  L2 vector search, no threshold (default)
+    --retrieval tier1     Hybrid cosine+BM25, RRF, similarity threshold, MMR
 
 Prerequisites:
     pip install ragas datasets langchain-openai
@@ -77,7 +77,7 @@ SYSTEM_PROMPT = (
 )
 
 # ---------------------------------------------------------------------------
-# Retrieval — baseline (L2) or tier1 (hybrid cosine+BM25, rerank, MMR)
+# Retrieval — baseline (L2) or tier1 (hybrid cosine+BM25, threshold, MMR)
 # ---------------------------------------------------------------------------
 
 
@@ -87,7 +87,7 @@ async def retrieve_contexts_baseline(
     pool: asyncpg.Pool,
     limit: int = VECTOR_SEARCH_LIMIT,
 ) -> list[str]:
-    """Baseline: L2 vector search, no threshold, no reranking."""
+    """Baseline: L2 vector search, no threshold."""
     resp = await openai_client.embeddings.create(
         input=question,
         model=EMBEDDING_MODEL,
@@ -109,12 +109,7 @@ async def retrieve_contexts_tier1(
     openai_client: AsyncOpenAI,
     pool: asyncpg.Pool,
 ) -> list[str]:
-    """Tier 1: hybrid cosine+BM25 → RRF → threshold → MMR.
-
-    Cross-encoder reranking available but disabled — ms-marco model hurts
-    faithfulness on code/technical docs (-3.7%). A code-specific reranker
-    is needed for Tier 2.
-    """
+    """Tier 1: hybrid cosine (> threshold) + BM25 → RRF → MMR."""
     docs = await hybrid_retrieve(
         pool=pool,
         openai_client=openai_client,
@@ -125,7 +120,6 @@ async def retrieve_contexts_tier1(
         threshold=SIMILARITY_THRESHOLD,
         top_n=RERANK_TOP_N,
         mmr_lambda=MMR_LAMBDA,
-        enable_rerank=False,
     )
     if not docs:
         return []
@@ -354,8 +348,8 @@ def print_report(report: dict[str, Any], meta: dict[str, Any]) -> None:
 # ---------------------------------------------------------------------------
 
 RETRIEVAL_METHODS = {
-    "baseline": "L2 vector search (baseline — no threshold, no reranking)",
-    "tier1": "Hybrid cosine+BM25 → RRF → threshold → MMR (rerank disabled — torch conflict)",
+    "baseline": "L2 vector search (baseline — no threshold)",
+    "tier1": "Hybrid cosine (> threshold) + BM25 → RRF → MMR",
 }
 
 
@@ -485,7 +479,7 @@ def main() -> None:
         "--retrieval",
         choices=["baseline", "tier1"],
         default="baseline",
-        help="Retrieval method: baseline (L2) or tier1 (hybrid+rerank+MMR)",
+        help="Retrieval method: baseline (L2) or tier1 (hybrid+MMR)",
     )
     parser.add_argument(
         "--output",

@@ -9,7 +9,7 @@ Six high-impact, low-effort improvements to the PineScript Expert retrieval pipe
 | 1 | Contextual Chunk Headers | +28% retrieval quality | Implemented |
 | 2 | Hybrid Search (BM25 + Vector) | +20-30% accuracy | Implemented |
 | 3 | Similarity Threshold | Eliminates irrelevant noise | Implemented |
-| 4 | Cross-Encoder Reranking | Major precision boost | Implemented, off in the agent |
+| 4 | Cross-Encoder Reranking | Major precision boost | Removed after the Tier 1 evaluation |
 | 5 | Recursive Chunking + Overlap | Fixes truncation/context loss | Implemented |
 | 6 | MMR Deduplication | Eliminates redundant results | Implemented |
 
@@ -53,12 +53,7 @@ Previously returned 8 results regardless of relevance. Now discards anything bel
 
 ## 4. Cross-Encoder Reranking
 
-**File:** `rag_utils.py` — `rerank_docs()`
-**Model:** `cross-encoder/ms-marco-MiniLM-L-6-v2` (sentence-transformers, runs on CPU)
-
-Two-stage retrieval: vector search returns 15 candidates, the cross-encoder scores each `(query, document)` pair and reorders them before MMR. The cross-encoder model is lazy-loaded on first use (~57ms inference). The agent leaves this step off: in the [Tier 1 evaluation](ragas_tier1_comparison.md) it lowered faithfulness on these docs.
-
-**Graceful degradation:** If `sentence-transformers` is not installed, reranking is skipped and results are returned as-is.
+The `cross-encoder/ms-marco-MiniLM-L-6-v2` model scored each `(query, document)` pair and reordered the candidates before MMR. In the [Tier 1 evaluation](ragas_tier1_comparison.md) it lowered faithfulness on these docs, so the pipeline passes the fused results straight to MMR.
 
 ## 5. Recursive Chunking with Overlap
 
@@ -92,9 +87,8 @@ All parameters are configurable via environment variables:
 |----------|---------|-------------|
 | `PINESCRIPT_HYBRID_ALPHA` | 0.5 | Vector vs BM25 weight |
 | `PINESCRIPT_SIMILARITY_THRESHOLD` | 0.3 | Minimum cosine similarity |
-| `PINESCRIPT_RETRIEVAL_CANDIDATES` | 15 | Initial candidates before reranking |
-| `PINESCRIPT_RERANK_TOP_N` | 15 | Final results after reranking |
-| `PINESCRIPT_RERANK_MODEL` | `cross-encoder/ms-marco-MiniLM-L-6-v2` | Reranking model |
+| `PINESCRIPT_RETRIEVAL_CANDIDATES` | 15 | Candidates from the vector search, before MMR |
+| `PINESCRIPT_RERANK_TOP_N` | 15 | Chunks given to the agent per search, after MMR |
 | `PINESCRIPT_MMR_LAMBDA` | 0.7 | MMR relevance/diversity tradeoff |
 | `PINESCRIPT_CHUNK_SIZE` | 1000 | Target chunk size (characters) |
 | `PINESCRIPT_CHUNK_OVERLAP` | 100 | Overlap between chunks |
@@ -112,6 +106,5 @@ This adds the `search_vector` column, populates it from existing data, creates t
 
 ## Dependencies
 
-Added to `requirements.txt`:
-- `sentence-transformers>=3.0.0` — cross-encoder reranking
+Added to the dependencies in `pyproject.toml`:
 - `numpy>=1.26.0` — cosine similarity for MMR
