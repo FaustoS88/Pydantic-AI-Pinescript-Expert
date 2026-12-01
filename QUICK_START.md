@@ -65,6 +65,6 @@ python db.py search "moving average crossover"
 1. **Docker Issues**: Make sure Docker is running and port 54322 is available
 2. **Database Connection**: Verify connection string in `.env` file
 3. **Missing pgvector**: Run `python db.py init` to check if pgvector is correctly installed
-4. **Embedding Issues**: Make sure your OpenAI API key is valid and has sufficient quota, you can test it with `python api_debug.py`
+4. **Embedding Issues**: Make sure your OpenAI API key is valid and has sufficient quota
 
 For more detailed instructions, see the full [README.md](README.md) and [scripts.md](scripts.md).

@@ -52,16 +52,6 @@ This document provides a comprehensive overview of all the scripts in the PineSc
 
 **Usage**: Run with `streamlit run streamlit_ui.py`
 
-## Debugging and Testing Scripts
-
-### 6. `api_debug.py`
-**Purpose**: Debugging tool for API connections.
-**Features**:
-- Tests OpenAI API connection
-- Diagnoses API key issues
-- Tests various client configurations
-**Usage**: Use when troubleshooting API connection problems.
-
 ## Setup Process Workflow
 
 For a new installation, follow these steps in order:
@@ -112,9 +102,4 @@ For a new installation, follow these steps in order:
   python db.py count
   python db.py list
   python db.py search "your query"
-  ```
-
-- **Debug API Issues**: If you encounter API problems:
-  ```bash
-  python api_debug.py
   ```
