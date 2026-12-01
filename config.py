@@ -39,14 +39,11 @@ HYBRID_SEARCH_ALPHA = float(os.getenv("PINESCRIPT_HYBRID_ALPHA", "0.5"))
 # Similarity threshold (cosine): discard results below this score
 SIMILARITY_THRESHOLD = float(os.getenv("PINESCRIPT_SIMILARITY_THRESHOLD", "0.3"))
 
-# Retrieval candidates before reranking
+# Candidates from the vector search, before MMR
 RETRIEVAL_CANDIDATES = int(os.getenv("PINESCRIPT_RETRIEVAL_CANDIDATES", "15"))
 
-# Final results after reranking
+# Chunks given to the agent per search, after MMR
 RERANK_TOP_N = int(os.getenv("PINESCRIPT_RERANK_TOP_N", "15"))
-
-# Cross-encoder model for reranking
-RERANK_MODEL = os.getenv("PINESCRIPT_RERANK_MODEL", "cross-encoder/ms-marco-MiniLM-L-6-v2")
 
 # MMR diversity parameter (1.0 = pure relevance, 0.0 = pure diversity)
 MMR_LAMBDA = float(os.getenv("PINESCRIPT_MMR_LAMBDA", "0.7"))

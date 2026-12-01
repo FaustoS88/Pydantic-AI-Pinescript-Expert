@@ -1,17 +1,16 @@
-"""Tests for all 6 Tier 1 RAG improvements.
+"""Tests for the Tier 1 RAG improvements.
 
 Tests are organized by improvement number:
 1. Contextual Chunk Headers
 2. Hybrid Search (RRF)
 3. Similarity Threshold
-4. Cross-Encoder Reranking
 5. Recursive Chunking with Overlap
 6. MMR Deduplication
 """
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -24,7 +23,6 @@ from rag_utils import (
     prepend_chunk_header,
     reciprocal_rank_fusion,
     recursive_character_split,
-    rerank_docs,
 )
 
 # ---------------------------------------------------------------------------
@@ -162,63 +160,6 @@ class TestSimilarityThreshold:
         docs = [_doc(vector_score=0.3)]
         result = apply_similarity_threshold(docs, threshold=0.3)
         assert len(result) == 1
-
-
-# ---------------------------------------------------------------------------
-# 4. Cross-Encoder Reranking
-# ---------------------------------------------------------------------------
-
-
-class TestCrossEncoderReranking:
-    @patch("rag_utils._get_cross_encoder")
-    def test_reranks_by_score(self, mock_get_encoder):
-        mock_encoder = MagicMock()
-        # Return scores — second doc is most relevant
-        mock_encoder.predict.return_value = [0.2, 0.9, 0.5]
-        mock_get_encoder.return_value = mock_encoder
-
-        docs = [
-            _doc(url="a", content="content a"),
-            _doc(url="b", content="content b"),
-            _doc(url="c", content="content c"),
-        ]
-        result = rerank_docs("query", docs, top_n=2)
-
-        assert len(result) == 2
-        assert result[0].url == "b"  # highest score
-        assert result[0].rerank_score == pytest.approx(0.9)
-
-    @patch("rag_utils._get_cross_encoder")
-    def test_respects_top_n(self, mock_get_encoder):
-        mock_encoder = MagicMock()
-        mock_encoder.predict.return_value = [0.9, 0.7, 0.5, 0.3]
-        mock_get_encoder.return_value = mock_encoder
-
-        docs = [_doc(url=str(i)) for i in range(4)]
-        result = rerank_docs("q", docs, top_n=2)
-        assert len(result) == 2
-
-    @patch("rag_utils._get_cross_encoder")
-    def test_no_encoder_returns_truncated(self, mock_get_encoder):
-        mock_get_encoder.return_value = None
-        docs = [_doc(url=str(i)) for i in range(5)]
-        result = rerank_docs("q", docs, top_n=3)
-        assert len(result) == 3
-
-    def test_empty_docs(self):
-        assert rerank_docs("query", []) == []
-
-    @patch("rag_utils._get_cross_encoder")
-    def test_passes_correct_pairs(self, mock_get_encoder):
-        mock_encoder = MagicMock()
-        mock_encoder.predict.return_value = [0.5]
-        mock_get_encoder.return_value = mock_encoder
-
-        docs = [_doc(content="pine script plot")]
-        rerank_docs("how to plot", docs, top_n=1)
-
-        pairs = mock_encoder.predict.call_args[0][0]
-        assert pairs == [["how to plot", "pine script plot"]]
 
 
 # ---------------------------------------------------------------------------
@@ -468,7 +409,6 @@ class TestHybridRetrievePipeline:
             pool=pool_mock,
             openai_client=openai_mock,
             query="how to use ema",
-            enable_rerank=False,  # skip for unit test
             enable_mmr=False,
         )
 
@@ -490,7 +430,6 @@ class TestHybridRetrievePipeline:
             pool=pool_mock,
             openai_client=openai_mock,
             query="nonexistent topic",
-            enable_rerank=False,
             enable_mmr=False,
         )
 
@@ -510,7 +449,6 @@ class TestHybridRetrievePipeline:
             pool=pool_mock,
             openai_client=openai_mock,
             query="ta.rsi function",
-            enable_rerank=False,
             enable_mmr=False,
         )
 
