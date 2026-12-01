@@ -3,7 +3,6 @@
 Tests are organized by improvement number:
 1. Contextual Chunk Headers
 2. Hybrid Search (RRF)
-3. Similarity Threshold
 5. Recursive Chunking with Overlap
 6. MMR Deduplication
 """
@@ -19,7 +18,6 @@ from pinescript_crawler import split_into_sections
 from rag_utils import (
     RetrievedDoc,
     _cosine_sim,
-    apply_similarity_threshold,
     hybrid_retrieve,
     mmr_select,
     prepend_chunk_header,
@@ -125,43 +123,6 @@ class TestReciprocalRankFusion:
         ]
         result = reciprocal_rank_fusion(docs, alpha=0.5)
         assert len(result) == 2
-
-
-# ---------------------------------------------------------------------------
-# 3. Similarity Threshold
-# ---------------------------------------------------------------------------
-
-
-class TestSimilarityThreshold:
-    def test_filters_below_threshold(self):
-        docs = [
-            _doc(url="good", vector_score=0.8),
-            _doc(url="bad", vector_score=0.1),
-            _doc(url="edge", vector_score=0.3),
-        ]
-        result = apply_similarity_threshold(docs, threshold=0.3)
-        urls = [d.url for d in result]
-        assert "good" in urls
-        assert "edge" in urls
-        assert "bad" not in urls
-
-    def test_keeps_all_above_threshold(self):
-        docs = [_doc(vector_score=0.9), _doc(vector_score=0.5)]
-        result = apply_similarity_threshold(docs, threshold=0.3)
-        assert len(result) == 2
-
-    def test_filters_all_below_threshold(self):
-        docs = [_doc(vector_score=0.1), _doc(vector_score=0.2)]
-        result = apply_similarity_threshold(docs, threshold=0.5)
-        assert len(result) == 0
-
-    def test_empty_input(self):
-        assert apply_similarity_threshold([], threshold=0.3) == []
-
-    def test_exact_threshold_included(self):
-        docs = [_doc(vector_score=0.3)]
-        result = apply_similarity_threshold(docs, threshold=0.3)
-        assert len(result) == 1
 
 
 # ---------------------------------------------------------------------------
