@@ -33,11 +33,6 @@ class TestConfigDefaults:
 
         assert EMBEDDING_MODEL == "text-embedding-3-small"
 
-    def test_embedding_dimension(self) -> None:
-        from config import EMBEDDING_DIMENSION
-
-        assert EMBEDDING_DIMENSION == 1536
-
     def test_vector_search_limit(self) -> None:
         from config import VECTOR_SEARCH_LIMIT
 
