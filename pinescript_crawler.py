@@ -99,7 +99,9 @@ async def open_fetcher(browser: bool) -> AsyncIterator[Fetch]:
         async def fetch_browser(url: str) -> str:
             result = await crawler.arun(url=url, config=run_config)
             if not result.success or (result.status_code or 0) >= 400:
-                raise RuntimeError(result.error_message or f"HTTP {result.status_code}")
+                raise RuntimeError(
+                    f"status {result.status_code}: {result.error_message or 'no error message'}"
+                )
             return result.html
 
         yield fetch_browser

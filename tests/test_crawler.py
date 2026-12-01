@@ -148,15 +148,19 @@ class TestBrowser:
         fetch_doc_urls.assert_not_awaited()
 
     @pytest.mark.parametrize(
-        ("success", "status_code"),
+        ("success", "status_code", "error"),
         [
-            pytest.param(True, 200, id="page renders"),
-            pytest.param(True, 403, id="page refused"),
-            pytest.param(False, None, id="browser error"),
+            pytest.param(True, 200, None, id="page renders"),
+            pytest.param(True, 403, "status 403", id="page refused"),
+            pytest.param(False, None, "browser closed", id="browser error"),
         ],
     )
     async def test_fetch_returns_the_rendered_html_of_good_pages_only(
-        self, monkeypatch: pytest.MonkeyPatch, success: bool, status_code: int | None
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        success: bool,
+        status_code: int | None,
+        error: str | None,
     ) -> None:
         crawl4ai = pytest.importorskip("crawl4ai")
 
@@ -184,5 +188,5 @@ class TestBrowser:
             if status_code == 200:
                 assert await fetch("https://x/a/") == "<main>https://x/a/</main>"
             else:
-                with pytest.raises(RuntimeError):
+                with pytest.raises(RuntimeError, match=error):
                     await fetch("https://x/a/")
