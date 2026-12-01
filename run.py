@@ -45,10 +45,11 @@ async def query(question: str, preset: str | None) -> None:
         )
         print(f"Model: {label}")
     result = await run_agent(question, preset=preset)
+    if result is None:
+        sys.exit("Error: no response from the agent (details in the log above).")
 
-    if result:
-        print("\nResponse:")
-        print(result.output.response)
+    print("\nResponse:")
+    print(result.output.response)
 
 
 async def interactive(preset: str | None) -> None:

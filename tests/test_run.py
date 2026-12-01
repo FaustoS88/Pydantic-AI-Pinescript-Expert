@@ -25,6 +25,25 @@ class TestHelp:
             assert result.stdout.startswith("usage: run.py")
 
 
+class TestQuery:
+    def test_exits_one_when_the_agent_gives_no_response(self) -> None:
+        # nothing listens on port 9, so run_agent fails and returns None
+        result = subprocess.run(
+            [sys.executable, str(RUN_PY), "query", "How do I plot an EMA?"],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            env={
+                **os.environ,
+                "OPENAI_API_KEY": "sk-dummy",
+                "DATABASE_URL": "postgresql://user:pw@127.0.0.1:9/db",
+            },
+        )
+        assert result.returncode == 1
+        assert "Error: no response from the agent" in result.stderr
+
+
 class TestInteractive:
     def test_stops_at_the_end_of_input(self) -> None:
         # input from a file or Ctrl-D: at its end the shell exits instead of asking again forever
