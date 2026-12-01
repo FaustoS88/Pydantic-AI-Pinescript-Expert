@@ -18,7 +18,7 @@ from pydantic_ai.providers.openai import OpenAIProvider
 from config import configured_key
 
 # Load environment variables
-load_dotenv(override=True)
+load_dotenv()
 
 
 def print_section(title):

@@ -30,7 +30,7 @@ async def init_database():
     # Get database connection parameters
     db_url = os.getenv("DATABASE_URL", "postgresql://postgres:postgres@localhost:54322/postgres")
 
-    logger.info("Connecting to database: %s", db_url)
+    logger.info("Connecting to database")
 
     # Connect to the database
     try:

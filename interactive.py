@@ -13,7 +13,7 @@ from dotenv import load_dotenv
 
 from agent import PineScriptResult, get_openai_api_key, run_agent
 
-load_dotenv(override=True)
+load_dotenv()
 
 
 def ensure_api_key():

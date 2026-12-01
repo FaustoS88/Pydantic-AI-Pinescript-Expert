@@ -10,6 +10,7 @@ Tests are organized by improvement number:
 
 from __future__ import annotations
 
+import signal
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -217,6 +218,21 @@ class TestRecursiveCharacterSplit:
         joined = " ".join(result)
         for word in ["alpha", "beta", "gamma", "delta"]:
             assert word in joined
+
+    @pytest.mark.skipif(not hasattr(signal, "SIGALRM"), reason="needs SIGALRM")
+    def test_text_without_separators_ends(self):
+        # The alarm turns an endless loop into a failure instead of a hung run.
+        def _timeout(*_):
+            raise TimeoutError("recursive_character_split did not finish in 1 s")
+
+        previous = signal.signal(signal.SIGALRM, _timeout)
+        signal.alarm(1)
+        try:
+            result = recursive_character_split("x" * 2500, chunk_size=1000, chunk_overlap=100)
+        finally:
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, previous)
+        assert [len(c) for c in result] == [1000, 1000, 700]
 
 
 # ---------------------------------------------------------------------------

@@ -235,9 +235,9 @@ def _hard_split(text: str, chunk_size: int, chunk_overlap: int) -> list[str]:
         chunk = text[start:end].strip()
         if chunk:
             chunks.append(chunk)
-        start = end - chunk_overlap if chunk_overlap > 0 else end
-        if start >= end:
+        if end == len(text):
             break
+        start = max(end - chunk_overlap, start + 1)
     return chunks
 
 
@@ -545,8 +545,8 @@ async def generate_contextual_prefix(
       1. Prepending "[Context: {prefix}]\\n\\n" to the chunk for embedding.
       2. Storing the prefix separately in the `contextual_prefix` DB column.
 
-    On LLM failure: returns the page_title as a minimal fallback prefix so
-    indexing never crashes.
+    LLM errors reach the caller, which decides whether to skip the chunk.
+    An empty reply returns page_title.
 
     Args:
         chunk: The chunk text to contextualise (first 600 chars used in prompt).
@@ -569,18 +569,14 @@ async def generate_contextual_prefix(
         'Start with "PineScript" or the function name. Reply with ONLY the sentence.'
     )
 
-    try:
-        resp = await openai_client.chat.completions.create(
-            model=model,
-            messages=[{"role": "user", "content": prompt}],
-            max_tokens=120,
-            temperature=0.1,
-        )
-        prefix = resp.choices[0].message.content.strip()
-        return prefix if prefix else page_title
-    except Exception as exc:
-        logger.warning("generate_contextual_prefix: LLM call failed, using fallback: %s", exc)
-        return page_title
+    resp = await openai_client.chat.completions.create(
+        model=model,
+        messages=[{"role": "user", "content": prompt}],
+        max_tokens=120,
+        temperature=0.1,
+    )
+    prefix = resp.choices[0].message.content.strip()
+    return prefix if prefix else page_title
 
 
 # ---------------------------------------------------------------------------

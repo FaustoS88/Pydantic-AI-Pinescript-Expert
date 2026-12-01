@@ -17,8 +17,8 @@ from crawl4ai.extraction_strategy import JsonCssExtractionStrategy
 from dotenv import load_dotenv
 from openai import AsyncOpenAI
 
-# Force reload environment variables
-load_dotenv(override=True)
+# Load environment variables
+load_dotenv()
 
 # Import database setup functions
 from agent import database_connect  # noqa: E402

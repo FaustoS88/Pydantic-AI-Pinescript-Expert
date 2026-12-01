@@ -178,20 +178,20 @@ class TestGenerateContextualPrefix:
             assert len(full_prompt) < len(large_page)
 
     @pytest.mark.asyncio
-    async def test_llm_error_falls_back_to_page_title(self):
-        """On LLM failure, returns page_title as fallback (no crash)."""
+    async def test_llm_error_reaches_the_caller(self):
+        """On LLM failure, the error reaches the caller instead of a page-title prefix."""
         mock_client = MagicMock()
         mock_client.chat = MagicMock()
         mock_client.chat.completions = MagicMock()
         mock_client.chat.completions.create = AsyncMock(side_effect=RuntimeError("API down"))
 
-        result = await generate_contextual_prefix(
-            chunk="some chunk",
-            page_title="Technical Analysis Functions",
-            full_page_content="page content",
-            openai_client=mock_client,
-        )
-        assert result == "Technical Analysis Functions"
+        with pytest.raises(RuntimeError, match="API down"):
+            await generate_contextual_prefix(
+                chunk="some chunk",
+                page_title="Technical Analysis Functions",
+                full_page_content="page content",
+                openai_client=mock_client,
+            )
 
     @pytest.mark.asyncio
     async def test_strips_whitespace_from_llm_response(self):

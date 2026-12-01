@@ -25,7 +25,7 @@ from agent import Dependencies, database_connect, pinescript_agent, resolve_mode
 from config import configured_key  # noqa: E402
 from db_schema import validate_schema  # noqa: E402
 
-load_dotenv(override=True)
+load_dotenv()
 
 HISTORY_FILE = os.path.join(current_dir, "chat_history.pkl")
 
@@ -174,11 +174,10 @@ examples = [
     "Explain Pine Script arrays and matrices",
 ]
 
+example_prompt = None
 for i, example in enumerate(examples):
     if st.sidebar.button(f"{i + 1}. {example}"[:40] + "..."):
-        st.session_state.messages.append({"role": "user", "content": example})
-        save_chat_history(st.session_state.messages)
-        st.rerun()
+        example_prompt = example
 
 
 # ---------------------------------------------------------------------------
@@ -195,8 +194,8 @@ for message in st.session_state.messages:
         if message["role"] == "assistant" and "snippets" in message:
             st.caption(f"Used {message['snippets']} document references")
 
-# Handle new user input
-if prompt := st.chat_input("Ask about Pine Script"):
+# Handle new user input, typed or from an example button
+if prompt := st.chat_input("Ask about Pine Script") or example_prompt:
     st.session_state.messages.append({"role": "user", "content": prompt})
     save_chat_history(st.session_state.messages)
 
