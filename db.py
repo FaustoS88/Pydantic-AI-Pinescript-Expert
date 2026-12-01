@@ -68,8 +68,18 @@ WHERE search_vector IS NULL;
 CREATE INDEX IF NOT EXISTS idx_pinescript_docs_search
   ON pinescript_docs USING gin (search_vector);
 
--- Recreate HNSW index with cosine ops (drop L2 ops index first if exists)
-DROP INDEX IF EXISTS idx_pinescript_docs_embedding;
+-- Replace an HNSW index built without cosine ops; a cosine one stays as it is
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_indexes
+    WHERE schemaname = current_schema()
+      AND indexname = 'idx_pinescript_docs_embedding'
+      AND indexdef NOT LIKE '%vector_cosine_ops%'
+  ) THEN
+    DROP INDEX idx_pinescript_docs_embedding;
+  END IF;
+END $$;
 CREATE INDEX IF NOT EXISTS idx_pinescript_docs_embedding
   ON pinescript_docs USING hnsw (embedding vector_cosine_ops);
 
@@ -81,21 +91,21 @@ ALTER TABLE pinescript_docs ADD COLUMN IF NOT EXISTS contextual_prefix TEXT;
 
 
 @asynccontextmanager
-async def database_connect(create_db: bool = False) -> AsyncGenerator[asyncpg.Pool, None]:
+async def database_connect() -> AsyncGenerator[asyncpg.Pool, None]:
     """Connect to the pgvector database."""
     db_url = os.getenv("DATABASE_URL", DEFAULT_DATABASE_URL)
     logger.info("Connecting to database")
     try:
         pool = await asyncpg.create_pool(db_url)
-        logger.info("Database connection established")
-        try:
-            yield pool
-        finally:
-            await pool.close()
-            logger.info("Database connection closed")
     except Exception as e:
         logger.error("Error connecting to database: %s", e)
         raise
+    logger.info("Database connection established")
+    try:
+        yield pool
+    finally:
+        await pool.close()
+        logger.info("Database connection closed")
 
 
 # Function to validate the schema (can be called to ensure DB is ready)
@@ -152,10 +162,10 @@ async def create_schema(pool):
     try:
         async with pool.acquire() as conn, conn.transaction():
             await conn.execute(DB_SCHEMA)
-        print("Database schema created successfully")
+        logger.info("Database schema created successfully")
         return True
     except Exception as e:
-        print(f"Error creating schema: {e}")
+        logger.error("Error creating schema: %s", e)
         return False
 
 
@@ -173,10 +183,10 @@ async def run_migration(pool):
     try:
         async with pool.acquire() as conn, conn.transaction():
             await conn.execute(DB_MIGRATION)
-        print("Migration completed successfully")
+        logger.info("Migration completed successfully")
         return True
     except Exception as e:
-        print(f"Error running migration: {e}")
+        logger.error("Error running migration: %s", e)
         return False
 
 

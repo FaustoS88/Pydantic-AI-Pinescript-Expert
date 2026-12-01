@@ -50,11 +50,6 @@ from rag_utils import (
     prepend_chunk_header,
 )
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s %(levelname)s %(name)s — %(message)s",
-    datefmt="%H:%M:%S",
-)
 logger = logging.getLogger("crawler")
 
 BASE_URL = "https://www.tradingview.com/pine-script-docs"
@@ -160,9 +155,8 @@ async def fetch_page_markdown(fetch: Fetch, url: str) -> tuple[str, str]:
 def split_into_sections(markdown: str, url: str, page_title: str) -> list[dict]:
     """Split markdown into chunks with headers, using code-aware chunking.
 
-    Returns dicts with keys: url, title, content, chunk_index, content_type.
-    The caller may later enrich `content` with a contextual prefix and set
-    `contextual_prefix` before inserting into the database.
+    Returns dicts with keys: url, title, content (the chunk with its header),
+    raw_chunk, chunk_index, content_type.
     """
     sections: list[dict] = []
     lines = markdown.split("\n")
@@ -211,7 +205,7 @@ def split_into_sections(markdown: str, url: str, page_title: str) -> list[dict]:
     chunk_idx = 0
     for raw in raw_sections:
         section_title = raw["title"]
-        # code_aware_split replaces recursive_character_split: preserves code blocks
+        # code_aware_split never splits inside a fenced code block
         chunks = code_aware_split(
             raw["content"], chunk_size=CHUNK_SIZE, chunk_overlap=CHUNK_OVERLAP
         )
@@ -228,7 +222,6 @@ def split_into_sections(markdown: str, url: str, page_title: str) -> list[dict]:
                     "raw_chunk": chunk,  # stored for contextual prefix generation
                     "chunk_index": chunk_idx,
                     "content_type": detect_content_type(chunk),
-                    "contextual_prefix": None,  # filled in process_and_store if --contextual
                 }
             )
             chunk_idx += 1
@@ -367,7 +360,7 @@ async def run_crawl(clear: bool = False, contextual: bool = False, browser: bool
             sys.exit(1)
 
         # Step 2: crawl + process + store
-        async with database_connect(True) as pool:
+        async with database_connect() as pool:
             await create_schema(pool)
             await run_migration(pool)
 
@@ -441,6 +434,11 @@ async def main(argv: list[str] | None = None) -> None:
         help="delete the rows this crawl did not write, once every page and chunk is stored",
     )
     args = parser.parse_args(argv)
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s — %(message)s",
+        datefmt="%H:%M:%S",
+    )
     await run_crawl(clear=args.clear, contextual=args.contextual, browser=args.browser)
 
 

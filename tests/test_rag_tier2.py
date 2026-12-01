@@ -4,19 +4,14 @@ Covers:
 - code_aware_split: 8 tests
 - generate_contextual_prefix: 4 tests (mocked LLM)
 - detect_content_type: 4 tests
-- DB schema Tier 2 columns: 4 tests
+- DB schema Tier 2 columns: 5 tests
 """
 
 from __future__ import annotations
 
-import os
-import sys
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-
-# Make project root importable
-sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 from db import DB_MIGRATION, DB_SCHEMA
 from rag_utils import code_aware_split, detect_content_type, generate_contextual_prefix
@@ -283,3 +278,10 @@ class TestDBSchemaT2:
         assert "chunk_index" in DB_MIGRATION
         assert "content_type" in DB_MIGRATION
         assert "contextual_prefix" in DB_MIGRATION
+
+    def test_migration_drops_the_hnsw_index_only_without_cosine_ops(self):
+        # every crawl runs the migration, and an unconditional drop would rebuild the index
+        before_drop, _, _ = DB_MIGRATION.partition("DROP INDEX")
+        block = before_drop.rsplit("DO $$", 1)[-1]
+        assert "NOT LIKE '%vector_cosine_ops%'" in block
+        assert "END $$" not in block

@@ -3,6 +3,7 @@
 
 import argparse
 import asyncio
+import logging
 import sys
 
 
@@ -11,7 +12,7 @@ async def check_database():
     from db import database_connect, validate_schema
 
     try:
-        async with database_connect(False) as pool:
+        async with database_connect() as pool:
             is_valid = await validate_schema(pool)
             if is_valid:
                 print("Database schema is valid")
@@ -45,10 +46,11 @@ async def query(question: str, preset: str | None) -> None:
         )
         print(f"Model: {label}")
     result = await run_agent(question, preset=preset)
+    if result is None:
+        sys.exit("Error: no response from the agent (details in the log above).")
 
-    if result:
-        print("\nResponse:")
-        print(result.output.response)
+    print("\nResponse:")
+    print(result.output)
 
 
 async def interactive(preset: str | None) -> None:
@@ -80,7 +82,7 @@ async def interactive(preset: str | None) -> None:
         if result is None:
             print("Error: no response from the agent (details in the log above).")
             continue
-        print("\n" + result.output.response)
+        print("\n" + result.output)
         history = result.all_messages()
 
 
@@ -104,6 +106,10 @@ def main(argv: list[str] | None = None) -> None:
                 "OPENAI_API_KEY is missing or a placeholder: "
                 "add your key to .env or export it in the shell."
             )
+        # the agent logs its steps and errors; check prints only its own result
+        logging.basicConfig(
+            level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+        )
 
     if args.command == "query":
         asyncio.run(query(" ".join(args.question), args.model))

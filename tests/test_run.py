@@ -25,6 +25,26 @@ class TestHelp:
             assert result.stdout.startswith("usage: run.py")
 
 
+class TestQuery:
+    def test_exits_one_when_the_agent_gives_no_response(self) -> None:
+        # nothing listens on port 9, so run_agent fails and returns None
+        result = subprocess.run(
+            [sys.executable, str(RUN_PY), "query", "How do I plot an EMA?"],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            env={
+                **os.environ,
+                "OPENAI_API_KEY": "sk-dummy",
+                "DATABASE_URL": "postgresql://user:pw@127.0.0.1:9/db",
+            },
+        )
+        assert result.returncode == 1
+        assert "[ERROR] agent: Error running agent" in result.stderr
+        assert "Error: no response from the agent" in result.stderr
+
+
 class TestInteractive:
     def test_stops_at_the_end_of_input(self) -> None:
         # input from a file or Ctrl-D: at its end the shell exits instead of asking again forever
@@ -62,3 +82,34 @@ class TestApiKey:
         assert result.returncode == 1
         assert result.stdout == ""
         assert "OPENAI_API_KEY is missing or a placeholder" in result.stderr
+
+
+class TestLogging:
+    # the entry points configure logging, so importing a module leaves it alone
+    @pytest.mark.parametrize("module", ["agent", "pinescript_crawler"])
+    def test_import_adds_no_log_handler(self, module: str) -> None:
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                f"import logging, {module}; print(logging.getLogger().handlers)",
+            ],
+            cwd=RUN_PY.parent,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            env={**os.environ, "OPENAI_API_KEY": "sk-dummy"},
+        )
+        assert result.stdout.strip() == "[]", result.stderr
+
+    def test_check_prints_no_connection_steps(self) -> None:
+        # nothing listens on port 9: check reports the error itself
+        result = subprocess.run(
+            [sys.executable, str(RUN_PY), "check"],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            env={**os.environ, "DATABASE_URL": "postgresql://user:pw@127.0.0.1:9/db"},
+        )
+        assert "Error checking database" in result.stdout
+        assert "Connecting to database" not in result.stderr

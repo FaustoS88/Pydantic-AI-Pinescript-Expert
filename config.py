@@ -10,7 +10,7 @@ import os
 
 from dotenv import load_dotenv
 
-# Load .env here: agent and streamlit_ui import config before their own load_dotenv()
+# The only load_dotenv(): every script imports config, directly or through db
 load_dotenv()
 
 # ---------------------------------------------------------------------------
@@ -26,7 +26,6 @@ LLM_MAX_TOKENS = int(os.getenv("PINESCRIPT_MAX_TOKENS", "2000"))
 # ---------------------------------------------------------------------------
 
 EMBEDDING_MODEL = os.getenv("PINESCRIPT_EMBEDDING_MODEL", "text-embedding-3-small")
-EMBEDDING_DIMENSION = 1536  # fixed for text-embedding-3-small
 VECTOR_SEARCH_LIMIT = int(os.getenv("PINESCRIPT_VECTOR_SEARCH_LIMIT", "8"))
 
 # ---------------------------------------------------------------------------

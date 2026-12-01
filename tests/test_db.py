@@ -21,7 +21,7 @@ def _fake_pool(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     )
 
     @asynccontextmanager
-    async def database_connect(create_db: bool = False):
+    async def database_connect():
         yield pool
 
     monkeypatch.setattr(db, "database_connect", database_connect)
@@ -40,6 +40,44 @@ class TestPasswordNotLogged:
                 pass
         assert "Connecting to database" in caplog.text
         assert "s3cret-pw" not in caplog.text
+
+
+class TestConnectionErrors:
+    async def test_an_error_inside_the_block_is_not_a_connection_error(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        pool = AsyncMock()
+        monkeypatch.setattr(asyncpg, "create_pool", AsyncMock(return_value=pool))
+
+        with pytest.raises(RuntimeError, match="model failed"):
+            async with db.database_connect():
+                raise RuntimeError("model failed")
+        assert "Error connecting to database" not in caplog.text
+        pool.close.assert_awaited_once()
+
+    async def test_a_failed_connection_is_logged(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        monkeypatch.setattr(asyncpg, "create_pool", AsyncMock(side_effect=OSError("refused")))
+
+        with pytest.raises(OSError, match="refused"):
+            async with db.database_connect():
+                pass
+        assert "Error connecting to database: refused" in caplog.text
+
+
+class TestSchemaSteps:
+    async def test_success_goes_to_the_log(self, caplog: pytest.LogCaptureFixture) -> None:
+        # the crawler's log goes to stderr, so the schema steps use the logger too
+        conn = MagicMock(execute=AsyncMock())
+        pool = MagicMock()
+        pool.acquire.return_value.__aenter__.return_value = conn
+
+        with caplog.at_level(logging.INFO):
+            assert await db.create_schema(pool)
+            assert await db.run_migration(pool)
+        assert "Database schema created successfully" in caplog.text
+        assert "Migration completed successfully" in caplog.text
 
 
 class TestCommandLine:

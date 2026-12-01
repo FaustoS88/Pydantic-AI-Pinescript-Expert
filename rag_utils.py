@@ -12,7 +12,6 @@ This module implements Tier 1 and Tier 2 RAG improvements:
 
 from __future__ import annotations
 
-import logging
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
@@ -30,8 +29,6 @@ from config import (
     RETRIEVAL_CANDIDATES,
     SIMILARITY_THRESHOLD,
 )
-
-logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Data structures
@@ -104,27 +101,6 @@ def reciprocal_rank_fusion(
         doc.rrf_score += (1.0 - alpha) * (1.0 / (RRF_K + rank))
 
     return sorted(docs, key=lambda d: d.rrf_score, reverse=True)
-
-
-# ---------------------------------------------------------------------------
-# 3. Similarity Threshold
-# ---------------------------------------------------------------------------
-
-
-def apply_similarity_threshold(
-    docs: list[RetrievedDoc],
-    threshold: float = SIMILARITY_THRESHOLD,
-) -> list[RetrievedDoc]:
-    """Filter out documents below the cosine similarity threshold."""
-    filtered = [d for d in docs if d.vector_score >= threshold]
-    if len(filtered) < len(docs):
-        logger.debug(
-            "Similarity threshold %.2f filtered %d → %d docs",
-            threshold,
-            len(docs),
-            len(filtered),
-        )
-    return filtered
 
 
 # ---------------------------------------------------------------------------

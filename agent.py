@@ -9,17 +9,14 @@ Architecture:
 
 from __future__ import annotations
 
-import asyncio
 import logging
-import sys
 from dataclasses import dataclass
 
 import asyncpg
-from dotenv import load_dotenv
 from openai import AsyncOpenAI
-from pydantic import BaseModel, Field
-from pydantic_ai import Agent, RunContext
+from pydantic_ai import Agent, AgentRunResult, RunContext
 from pydantic_ai.capabilities import Capability, Thinking
+from pydantic_ai.messages import ToolReturn, ToolReturnPart
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
 
@@ -43,29 +40,11 @@ from config import (
 from db import database_connect
 from rag_utils import hybrid_retrieve
 
-load_dotenv()
-
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-)
 logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
-# Output schema (unchanged)
-# ---------------------------------------------------------------------------
-
-
-class PineScriptResult(BaseModel):
-    query: str = Field(description="The original query")
-    response: str = Field(description="The generated response")
-    snippets_used: int = Field(description="Number of documentation snippets used")
-
-
-# ---------------------------------------------------------------------------
-# Dependencies — simplified: removed dead openrouter_api_key / use_openrouter
-# fields that were never read by any tool.
+# Dependencies
 # ---------------------------------------------------------------------------
 
 
@@ -80,10 +59,9 @@ class Dependencies:
 # ---------------------------------------------------------------------------
 # Capability: Pine Script RAG
 #
-# v1 had: monolithic system_prompt + @agent.tool + @agent.system_prompt
-# v2 has: one Capability bundling instructions + the retrieve tool.
+# One Capability bundles the expert instructions and the retrieve tool.
 #
-# defer_loading=False because this is the ONLY capability right now.
+# defer_loading is False (the default): this is the only capability with tools.
 # When you add more (e.g. syntax-validation, error-explanation), defer
 # THOSE and keep this one always-on.
 # ---------------------------------------------------------------------------
@@ -108,13 +86,11 @@ pinescript_rag = Capability(
         "7. Provide clear explanations of complex concepts with analogies when helpful\n"
         "8. When appropriate, mention TradingView-specific context"
     ),
-    # defer_loading=False  ← default; keeps the tool+instructions in every prompt.
-    # Flip to True when you add more capabilities and want progressive disclosure.
 )
 
 
 @pinescript_rag.tool
-async def retrieve(ctx: RunContext[Dependencies], search_query: str) -> str:
+async def retrieve(ctx: RunContext[Dependencies], search_query: str) -> ToolReturn:
     """Retrieve relevant Pine Script documentation using hybrid search.
 
     Pipeline: vector search (cosine > threshold) + BM25 → RRF fusion → MMR deduplication.
@@ -140,51 +116,62 @@ async def retrieve(ctx: RunContext[Dependencies], search_query: str) -> str:
         )
 
         if not docs:
-            return (
-                "No relevant documentation found in the database. "
-                "The database may need to be populated with Pine Script documentation."
+            return ToolReturn(
+                return_value=(
+                    "No relevant documentation found in the database. "
+                    "The database may need to be populated with Pine Script documentation."
+                ),
+                metadata=[],
             )
 
         logger.debug("Hybrid retrieval returned %d documents", len(docs))
 
-        return "\n\n".join(
-            f"# {doc.title}\nDocumentation URL: {doc.url}\n\n{doc.content}\n" for doc in docs
+        # the model sees return_value; the app counts the URLs in metadata as references
+        return ToolReturn(
+            return_value="\n\n".join(
+                f"# {doc.title}\nDocumentation URL: {doc.url}\n\n{doc.content}\n" for doc in docs
+            ),
+            metadata=[doc.url for doc in docs],
         )
     except Exception as e:
         logger.error("Error in retrieve tool: %s", e)
-        return f"Error retrieving documentation: {e!s}"
+        return ToolReturn(return_value=f"Error retrieving documentation: {e!s}", metadata=[])
+
+
+def references(result: AgentRunResult[str]) -> int:
+    """Count the distinct documentation chunks the retrieve tool returned during this run."""
+    return len(
+        {
+            url
+            for message in result.new_messages()
+            for part in message.parts
+            if isinstance(part, ToolReturnPart) and part.tool_name == "retrieve"
+            for url in part.metadata or ()
+        }
+    )
 
 
 # ---------------------------------------------------------------------------
 # The Agent — thin shell composing capabilities
-#
-# v1: Agent(model, deps_type, result_type, system_prompt, model_settings)
-#     + @agent.tool + @agent.system_prompt  (everything bolted on separately)
-#
-# v2: Agent(model, deps_type, output_type, capabilities=[...], model_settings)
-#     Everything is a capability. The agent is just the composition root.
 # ---------------------------------------------------------------------------
 
 pinescript_agent = Agent(
     DEFAULT_MODEL,  # "openai:gpt-4o-mini"
     deps_type=Dependencies,
-    output_type=PineScriptResult,  # v2 naming (was result_type in old v1)
+    output_type=str,
     capabilities=[
         Thinking(effort=THINKING_EFFORT),  # extended reasoning, unified across providers
         pinescript_rag,  # retrieve tool + expert instructions
     ],
     model_settings={
-        "temperature": LLM_TEMPERATURE,  # 0.2 — now actually applied every run
+        "temperature": LLM_TEMPERATURE,  # 0.2
         "max_tokens": LLM_MAX_TOKENS,  # 2000
     },
 )
 
 
 # ---------------------------------------------------------------------------
-# Model routing — v2 style
-#
-# v1: create_openrouter_model() → with agent.override(model=...): agent.run()
-# v2: resolve_model() → agent.run(model=...)  (no context manager needed)
+# Model routing — resolve_model(preset) picks the model for agent.run(); None keeps DEFAULT_MODEL
 # ---------------------------------------------------------------------------
 
 
@@ -220,7 +207,7 @@ def resolve_model(preset: str | None = None) -> OpenAIChatModel | None:
 
 
 # ---------------------------------------------------------------------------
-# Run helper — now accepts message_history for proper multi-turn
+# Run helper — message_history carries the earlier turns of a chat
 # ---------------------------------------------------------------------------
 
 
@@ -239,11 +226,10 @@ async def run_agent(question: str, preset: str | None = None, message_history=No
     openai = AsyncOpenAI()
 
     try:
-        async with database_connect(False) as pool:
+        async with database_connect() as pool:
             deps = Dependencies(openai=openai, pool=pool)
             model = resolve_model(preset)
 
-            # v2: pass model= directly to run() — no override() context manager
             run_kwargs: dict = {"deps": deps}
             if model is not None:
                 run_kwargs["model"] = model
@@ -263,30 +249,3 @@ async def run_agent(question: str, preset: str | None = None, message_history=No
     except Exception as e:
         logger.error("Error running agent: %s", e)
         return None
-
-
-# ---------------------------------------------------------------------------
-# CLI entry point
-# ---------------------------------------------------------------------------
-
-
-async def main():
-    """Run the agent from the command line."""
-    if len(sys.argv) > 1:
-        question = " ".join(sys.argv[1:])
-    else:
-        question = "How do I define a variable in Pine Script v6?"
-
-    print(f"Question: {question}")
-    result = await run_agent(question)
-
-    if result:
-        print("\nResponse:")
-        print(result.output.response)  # v2: .output (was .data)
-        print(f"\nSnippets used: {result.output.snippets_used}")
-    else:
-        print("No response received from the agent.")
-
-
-if __name__ == "__main__":
-    asyncio.run(main())

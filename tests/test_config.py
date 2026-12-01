@@ -33,11 +33,6 @@ class TestConfigDefaults:
 
         assert EMBEDDING_MODEL == "text-embedding-3-small"
 
-    def test_embedding_dimension(self) -> None:
-        from config import EMBEDDING_DIMENSION
-
-        assert EMBEDDING_DIMENSION == 1536
-
     def test_vector_search_limit(self) -> None:
         from config import VECTOR_SEARCH_LIMIT
 
@@ -99,7 +94,7 @@ class TestModelPresets:
 
 class TestDotenv:
     def test_config_loads_dotenv_itself(self, tmp_path: Path) -> None:
-        # agent and streamlit_ui import config before their own load_dotenv()
+        # the scripts have no load_dotenv() of their own and rely on config's
         shutil.copy(Path(__file__).resolve().parent.parent / "config.py", tmp_path)
         (tmp_path / ".env").write_text("PINESCRIPT_TEMPERATURE=0.9\n")
         env = {k: v for k, v in os.environ.items() if k != "PINESCRIPT_TEMPERATURE"}

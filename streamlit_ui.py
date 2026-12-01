@@ -1,26 +1,25 @@
 """
 Streamlit UI for the Pine Script Expert Agent — Pydantic AI v2.
 
-Key fix over v1: message history now includes BOTH user and assistant
-messages, so the model sees its own prior answers in multi-turn chats.
+The message history carries both user and assistant messages, so the model
+sees its own earlier answers in multi-turn chats.
 """
 
 import asyncio
+import logging
 import os
 import pickle
 from pathlib import Path
 
 import streamlit as st
-from dotenv import load_dotenv
-
-# v2 message types for proper history reconstruction
 from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, UserPromptPart
 
-from agent import run_agent
+from agent import references, run_agent
 from config import configured_key
 from db import database_connect, validate_schema
 
-load_dotenv()
+# the agent's steps and errors go to the terminal log
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 
 current_dir = Path(__file__).parent
 
@@ -28,7 +27,7 @@ HISTORY_FILE = os.path.join(current_dir, "chat_history.pkl")
 
 
 # ---------------------------------------------------------------------------
-# Chat history persistence (pickle — swap for Harness Memory later)
+# Chat history persistence (pickle)
 # ---------------------------------------------------------------------------
 
 
@@ -51,13 +50,8 @@ def save_chat_history(messages: list[dict]) -> None:
 
 
 # ---------------------------------------------------------------------------
-# THE FIX: convert chat history to model messages including assistant turns
-#
-# v1 only did:  ModelRequest(parts=[UserPromptPart(content=...)])
-#               → model never saw its own prior answers
-#
-# v2 does both: ModelRequest  for user turns
-#               ModelResponse for assistant turns
+# Chat history → model messages: ModelRequest for user turns,
+# ModelResponse for assistant turns
 # ---------------------------------------------------------------------------
 
 
@@ -102,7 +96,7 @@ async def verify_setup():
         return False, 0
 
     try:
-        async with database_connect(False) as pool:
+        async with database_connect() as pool:
             if await validate_schema(pool):
                 doc_count = await pool.fetchval("SELECT COUNT(*) FROM pinescript_docs")
                 return True, doc_count
@@ -114,19 +108,18 @@ async def verify_setup():
 
 
 # ---------------------------------------------------------------------------
-# Query processing — v2: passes full history (user + assistant) to the model
+# Query processing — the full history (user + assistant) goes to the model
 # ---------------------------------------------------------------------------
 
 
 async def process_query(prompt: str, history: list[dict]):
-    # Build proper message history with BOTH user and assistant turns
     model_history = build_message_history(history) if history else None
 
     with st.spinner("Generating response..."):
         result = await run_agent(prompt, message_history=model_history)
     if result is None:
         raise RuntimeError("no response from the agent (details in the terminal log)")
-    return result.output.response, result.output.snippets_used
+    return result.output, references(result)
 
 
 # ---------------------------------------------------------------------------
@@ -179,7 +172,7 @@ for message in st.session_state.messages:
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
         if message["role"] == "assistant" and "snippets" in message:
-            st.caption(f"Used {message['snippets']} document references")
+            st.caption(f"Retrieved {message['snippets']} document references")
 
 # Handle new user input, typed or from an example button
 if prompt := st.chat_input("Ask about Pine Script") or example_prompt:
@@ -199,7 +192,7 @@ if prompt := st.chat_input("Ask about Pine Script") or example_prompt:
             response, snippets = asyncio.run(process_query(prompt, previous))
 
             placeholder.markdown(response)
-            st.caption(f"Used {snippets} document references")
+            st.caption(f"Retrieved {snippets} document references")
 
             st.session_state.messages.append(
                 {"role": "assistant", "content": response, "snippets": snippets}
