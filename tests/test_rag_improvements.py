@@ -15,6 +15,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from pinescript_crawler import split_into_sections
 from rag_utils import (
     RetrievedDoc,
     _cosine_sim,
@@ -330,49 +331,14 @@ class TestCosineSimilarity:
 
 
 class TestCrawlerChunking:
-    """Test that the crawler's split_into_sections uses recursive chunking + headers.
-
-    We mock the 'agent' module before importing pinescript_crawler to avoid
-    pydantic-ai version issues at module import time.
-    """
-
-    @staticmethod
-    def _get_crawler():
-        """Import and create a minimal crawler instance, mocking agent module."""
-        import sys
-
-        # Mock agent module to avoid pydantic-ai Agent() call at import
-        agent_mock = MagicMock()
-        agent_mock.database_connect = MagicMock()
-        original = sys.modules.get("agent")
-        sys.modules["agent"] = agent_mock
-
-        try:
-            # Force reimport of pinescript_crawler with mocked agent
-            if "pinescript_crawler" in sys.modules:
-                del sys.modules["pinescript_crawler"]
-            from pinescript_crawler import PineScriptDocsCrawler
-
-            crawler = PineScriptDocsCrawler.__new__(PineScriptDocsCrawler)
-            object.__setattr__(crawler, "base_url", "https://example.com")
-            object.__setattr__(crawler, "output_dir", "/tmp/test")
-            object.__setattr__(crawler, "visited_urls", set())
-            return crawler
-        finally:
-            # Restore original module
-            if original is not None:
-                sys.modules["agent"] = original
-            elif "agent" in sys.modules:
-                del sys.modules["agent"]
+    """The crawler's split_into_sections: a header on every chunk, long sections split."""
 
     def test_split_produces_chunks_with_headers(self):
-        crawler = self._get_crawler()
-
         markdown = (
             "# Arrays\n\n## Sorting\n\nUse array.sort() to sort arrays.\n\n"
             "## Inserting\n\nUse array.push()."
         )
-        sections = crawler.split_into_sections(markdown, "https://docs.tv/arrays")
+        sections = split_into_sections(markdown, "https://docs.tv/arrays", "Arrays")
 
         assert len(sections) >= 2
         # Each section should have contextual header
@@ -381,12 +347,10 @@ class TestCrawlerChunking:
             assert "Section:" in sec["content"]
 
     def test_split_long_section_into_multiple_chunks(self):
-        crawler = self._get_crawler()
-
         # Create a section longer than CHUNK_SIZE (500 chars)
         long_content = "This is a detailed explanation. " * 50  # ~1600 chars
         markdown = f"# Page\n\n## Big Section\n\n{long_content}"
-        sections = crawler.split_into_sections(markdown, "https://docs.tv/page")
+        sections = split_into_sections(markdown, "https://docs.tv/page", "Page")
 
         # Should produce multiple chunks from the long section
         assert len(sections) > 1

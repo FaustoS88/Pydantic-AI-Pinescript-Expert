@@ -41,8 +41,8 @@ This document provides a comprehensive overview of all the scripts in the PineSc
 ### 5. `pinescript_crawler.py`
 **Purpose**: Crawls the TradingView Pine Script documentation.
 **Features**:
-- Uses crawl4ai to extract documentation from the TradingView website
-- Processes and splits documentation into sections
+- Fetches the TradingView pages over plain HTTP, or with `--browser` through Crawl4AI's headless browser
+- Converts them to markdown and splits them into chunks
 - Generates embeddings and stores in the database
 **Usage**: Run after `init_db.py` to populate the database with documentation.
 

@@ -84,6 +84,8 @@ docker run --name pinescript-pgvector \
    python pinescript_crawler.py
    ```
 
+   The crawler fetches the pages over plain HTTP. With `--browser` it renders them in a headless browser through Crawl4AI instead: install it with `pip install ".[browser]"`, then download its browser once with `crawl4ai-setup`. Code examples keep their line breaks only with `--browser`; over plain HTTP each one comes out on a single line.
+
 6. **Start using the Streamlit UI**
 
    ```bash
@@ -249,11 +251,11 @@ python tests/ragas_eval.py --retrieval baseline --output results/baseline_YYYYMM
 ### Running the Contextual Re-Crawl (Tier 2 activation)
 
 ```bash
-# Standard re-crawl (code-aware split, free)
-python pinescript_recrawl_light.py --clear
+# Standard crawl (code-aware split, no LLM prefix)
+python pinescript_crawler.py --clear
 
 # Contextual re-crawl (LLM prefix per chunk — ~$8, ~2h for 4,910 chunks)
-python pinescript_recrawl_light.py --contextual --clear
+python pinescript_crawler.py --contextual --clear
 ```
 
 ---
