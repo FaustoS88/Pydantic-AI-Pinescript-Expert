@@ -235,9 +235,9 @@ def _hard_split(text: str, chunk_size: int, chunk_overlap: int) -> list[str]:
         chunk = text[start:end].strip()
         if chunk:
             chunks.append(chunk)
-        start = end - chunk_overlap if chunk_overlap > 0 else end
-        if start >= end:
+        if end == len(text):
             break
+        start = max(end - chunk_overlap, start + 1)
     return chunks
 
 
