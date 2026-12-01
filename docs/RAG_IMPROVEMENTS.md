@@ -112,6 +112,6 @@ This adds the `search_vector` column, populates it from existing data, creates t
 
 ## Dependencies
 
-Added to `requirements.txt`:
+Added to the dependencies in `pyproject.toml`:
 - `sentence-transformers>=3.0.0` — cross-encoder reranking
 - `numpy>=1.26.0` — cosine similarity for MMR
