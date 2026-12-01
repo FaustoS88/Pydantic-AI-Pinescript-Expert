@@ -288,7 +288,7 @@ All presets route through [OpenRouter](https://openrouter.ai/) — add your API 
 
 ### Environment Variables
 
-Copy `.env.example` to `.env` and fill in your keys. A variable missing from `.env` can also come from the environment; when the API keys or `DATABASE_URL` are set in both, the app and the crawlers use the `.env` value. Only `OPENAI_API_KEY` is required, and the `DATABASE_URL` default matches the Docker command in the Quick Start.
+Copy `.env.example` to `.env` and fill in your keys. A variable can also come from the environment, and when it is set in both places the environment wins. Only `OPENAI_API_KEY` is required, and the `DATABASE_URL` default matches the Docker command in the Quick Start.
 
 | Variable | Default | What it does |
 |----------|---------|--------------|
