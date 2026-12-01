@@ -155,9 +155,8 @@ async def fetch_page_markdown(fetch: Fetch, url: str) -> tuple[str, str]:
 def split_into_sections(markdown: str, url: str, page_title: str) -> list[dict]:
     """Split markdown into chunks with headers, using code-aware chunking.
 
-    Returns dicts with keys: url, title, content, chunk_index, content_type.
-    The caller may later enrich `content` with a contextual prefix and set
-    `contextual_prefix` before inserting into the database.
+    Returns dicts with keys: url, title, content (the chunk with its header),
+    raw_chunk, chunk_index, content_type.
     """
     sections: list[dict] = []
     lines = markdown.split("\n")
@@ -223,7 +222,6 @@ def split_into_sections(markdown: str, url: str, page_title: str) -> list[dict]:
                     "raw_chunk": chunk,  # stored for contextual prefix generation
                     "chunk_index": chunk_idx,
                     "content_type": detect_content_type(chunk),
-                    "contextual_prefix": None,  # filled in process_and_store if --contextual
                 }
             )
             chunk_idx += 1
