@@ -12,67 +12,36 @@ This document provides a comprehensive overview of all the scripts in the PineSc
 - Contains the dependency injection mechanism for database and API connections
 - Handles API key management and validation
 
-### 2. `db_schema.py`
-**Purpose**: Defines the database schema for storing Pine Script documentation.
+### 2. `db.py`
+**Purpose**: Holds the database schema and connection, plus the commands to set up, inspect and clear the database.
 **Features**:
-- Creates tables with pgvector support for vector embeddings
-- Includes validation functions to verify the database setup
-- Defines the schema for the `pinescript_docs` table
-
-## Setup and Initialization Scripts
-
-### 3. `init_db.py`
-**Purpose**: Initializes the database with the required schema.
-**Features**:
-- Creates necessary tables and extensions
-- Verifies that pgvector is installed
-- Checks and reports on database connection status
-**Usage**: Run after installing the dependencies to prepare the database.
+- `init` creates the pgvector extension, the `pinescript_docs` table and its indexes, then lists the tables and extensions
+- `count`, `list` and `view` show the stored chunks, and `search` prints the 5 closest to a query
+- `clear` deletes every chunk after you type DELETE, keeping the schema
+- Validates the schema for `run.py check` and the Streamlit UI
+**Usage**: `python db.py init` after installing the dependencies; `python db.py -h` lists the commands.
 
 ## Data Management Scripts
 
-### 4. `clear_database.py`
-**Purpose**: Utility to clear the database for a fresh start.
-**Features**:
-- Removes all data from the pinescript_docs table
-- Keeps schema intact
-- Provides confirmation prompt for safety
-
-### 5. `pinescript_crawler.py`
+### 3. `pinescript_crawler.py`
 **Purpose**: Crawls the TradingView Pine Script documentation.
 **Features**:
-- Uses crawl4ai to extract documentation from the TradingView website
-- Processes and splits documentation into sections
+- Fetches the TradingView pages over plain HTTP, or with `--browser` through Crawl4AI's headless browser
+- Converts them to markdown and splits them into chunks
 - Generates embeddings and stores in the database
-**Usage**: Run after `init_db.py` to populate the database with documentation.
-
-### 6. `db_inspect.py`
-**Purpose**: Utility to inspect and query the database.
-**Features**:
-- Counts entries in the database
-- Lists document titles and URLs
-- Tests search functionality
-- Verifies vector quality
+**Usage**: Run after `python db.py init` to populate the database with documentation.
 
 ## User Interface Scripts
 
-### 7. `run.py`
-**Purpose**: Main entry point that provides multiple command options.
+### 4. `run.py`
+**Purpose**: Command-line entry point.
 **Features**:
-- `interactive`: Launches interactive shell
-- `query`: Processes a single query
+- `interactive`: Chat in the terminal; each answer sees the earlier turns, `clear` forgets them
+- `query`: Answers a single question
 - `check`: Verifies database setup
-**Usage**: The recommended way to interact with the agent.
+**Usage**: `python run.py -h`; `query` and `interactive` take `--model`.
 
-### 8. `interactive.py`
-**Purpose**: Provides an interactive command-line interface.
-**Features**:
-- Command-line conversation with the agent
-- History management
-- Example queries
-**Usage**: Run directly or through `run.py interactive`.
-
-### 9. `streamlit_ui.py`
+### 5. `streamlit_ui.py`
 **Purpose**: Streamlit UI with persistent conversation history.
 **Features**:
 - Saves chat history to disk
@@ -82,16 +51,6 @@ This document provides a comprehensive overview of all the scripts in the PineSc
 - Status monitoring for database and API keys
 
 **Usage**: Run with `streamlit run streamlit_ui.py`
-
-## Debugging and Testing Scripts
-
-### 10. `api_debug.py`
-**Purpose**: Debugging tool for API connections.
-**Features**:
-- Tests OpenAI API connection
-- Diagnoses API key issues
-- Tests various client configurations
-**Usage**: Use when troubleshooting API connection problems.
 
 ## Setup Process Workflow
 
@@ -107,7 +66,7 @@ For a new installation, follow these steps in order:
 
 2. **Database Initialization**:
    ```bash
-   python init_db.py
+   python db.py init
    ```
    This creates the necessary database schema with pgvector support.
 
@@ -135,17 +94,12 @@ For a new installation, follow these steps in order:
 
 - **Clear Database**: If you need to start fresh with documentation:
   ```bash
-  python clear_database.py
+  python db.py clear
   ```
 
 - **Inspect Database**: To check the contents of the database:
   ```bash
-  python db_inspect.py count
-  python db_inspect.py list
-  python db_inspect.py search "your query"
-  ```
-
-- **Debug API Issues**: If you encounter API problems:
-  ```bash
-  python api_debug.py
+  python db.py count
+  python db.py list
+  python db.py search "your query"
   ```

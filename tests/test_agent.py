@@ -190,8 +190,8 @@ class TestRunAgentPresets:
         from config import get_preset
 
         monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test")
+        monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
         with (
-            patch("agent.get_openai_api_key", return_value="sk-test"),
             patch("agent.database_connect"),
             patch("agent.pinescript_agent") as fake_agent,
         ):

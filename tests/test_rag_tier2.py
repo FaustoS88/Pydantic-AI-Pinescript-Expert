@@ -18,7 +18,7 @@ import pytest
 # Make project root importable
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
-from db_schema import DB_MIGRATION, DB_SCHEMA
+from db import DB_MIGRATION, DB_SCHEMA
 from rag_utils import code_aware_split, detect_content_type, generate_contextual_prefix
 
 # ===========================================================================

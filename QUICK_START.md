@@ -27,7 +27,7 @@ docker run --name pinescript-pgvector \
   -d pgvector/pgvector:pg16
 
 # Initialize the database
-python init_db.py
+python db.py init
 ```
 
 ## 3. Crawl Documentation & Populate Database
@@ -51,20 +51,20 @@ python run.py query "How do I create a moving average in Pine Script?"
 
 ```bash
 # Check database setup
-python db_inspect.py count
+python db.py count
 
 # View sample documents
-python db_inspect.py list
+python db.py list
 
 # Test search functionality
-python db_inspect.py search "moving average crossover"
+python db.py search "moving average crossover"
 ```
 
 ## Troubleshooting
 
 1. **Docker Issues**: Make sure Docker is running and port 54322 is available
 2. **Database Connection**: Verify connection string in `.env` file
-3. **Missing pgvector**: Run `python init_db.py` to check if pgvector is correctly installed
-4. **Embedding Issues**: Make sure your OpenAI API key is valid and has sufficient quota, you can test it with `python api_debug.py`
+3. **Missing pgvector**: Run `python db.py init` to check if pgvector is correctly installed
+4. **Embedding Issues**: Make sure your OpenAI API key is valid and has sufficient quota
 
 For more detailed instructions, see the full [README.md](README.md) and [scripts.md](scripts.md).

@@ -1,587 +1,447 @@
+"""Crawl the Pine Script v6 docs into the pgvector table.
+
+Pages come over plain HTTP by default. With --browser, Crawl4AI renders them in a
+headless browser first (pip install ".[browser]", then crawl4ai-setup). Both ways
+the page goes through html2text and the code-aware split.
+
+Usage:
+    # Standard crawl (code-aware split, no LLM prefix):
+    python pinescript_crawler.py [--browser] [--clear]
+
+    # Contextual crawl (code-aware split + LLM prefix per chunk):
+    python pinescript_crawler.py --contextual [--browser] [--clear]
+    # Cost: ~$5-10 (1 LLM call per chunk via OpenRouter)
+
+--clear deletes the rows this crawl did not write, only after every page and chunk is stored.
+The script exits 1 when a page or chunk fails, or when nothing is stored.
+"""
+
 from __future__ import annotations
 
+import argparse
 import asyncio
 import logging
-import os
 import re
 import sys
-from datetime import UTC, datetime
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 
 import asyncpg
+import html2text
+import httpx
 import pydantic_core
 from bs4 import BeautifulSoup
-
-# Import crawler from crawl4ai
-from crawl4ai import AsyncWebCrawler, BrowserConfig
-from crawl4ai.extraction_strategy import JsonCssExtractionStrategy
-from dotenv import load_dotenv
 from openai import AsyncOpenAI
 
-# Load environment variables
-load_dotenv()
-
-# Import database setup functions
-from agent import database_connect  # noqa: E402
-from config import CHUNK_OVERLAP, CHUNK_SIZE, EMBEDDING_MODEL, configured_key  # noqa: E402
-from db_schema import create_schema, run_migration  # noqa: E402
-from rag_utils import prepend_chunk_header, recursive_character_split  # noqa: E402
+from config import (
+    CHUNK_OVERLAP,
+    CHUNK_SIZE,
+    CONTEXTUAL_MODEL,
+    EMBEDDING_MODEL,
+    MAX_PAGE_CONTEXT_CHARS,
+    OPENROUTER_BASE_URL,
+    configured_key,
+)
+from db import create_schema, database_connect, run_migration
+from rag_utils import (
+    code_aware_split,
+    detect_content_type,
+    generate_contextual_prefix,
+    prepend_chunk_header,
+)
 
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(name)s — %(message)s",
     datefmt="%H:%M:%S",
 )
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("crawler")
+
+BASE_URL = "https://www.tradingview.com/pine-script-docs"
+
+# html2text converter
+H2T = html2text.HTML2Text()
+H2T.ignore_links = False
+H2T.ignore_images = True
+H2T.body_width = 0  # no wrapping
+H2T.unicode_snob = True
+
+Fetch = Callable[[str], Awaitable[str]]
 
 
-class PineScriptDocsCrawler:
-    """Pine Script Documentation Crawler with processing capabilities"""
+@asynccontextmanager
+async def open_fetcher(browser: bool) -> AsyncIterator[Fetch]:
+    """Yield a function that returns a page's HTML, over plain HTTP or through Crawl4AI."""
+    if not browser:
+        async with httpx.AsyncClient(
+            headers={"User-Agent": "PineScriptDocsCrawler/1.0"},
+            timeout=30,
+            follow_redirects=True,
+        ) as client:
 
-    def __init__(self):
-        # This is the correct base URL that works in the original script
-        self.base_url = "https://www.tradingview.com/pine-script-docs"
-        self.output_dir = "pinescript_docs"
-        self.visited_urls: set[str] = set()
+            async def fetch_http(url: str) -> str:
+                resp = await client.get(url)
+                resp.raise_for_status()
+                return resp.text
 
-        # Initialize OpenAI client for embeddings
-        openai_api_key = configured_key("OPENAI_API_KEY")
-        if not openai_api_key:
-            logger.warning("OPENAI_API_KEY is not set or has a placeholder value.")
-            print("Please enter your OpenAI API key:")
-            openai_api_key = input("> ")
-            if not openai_api_key:
-                raise ValueError("OPENAI_API_KEY is required to continue")
-            # Save to environment
-            os.environ["OPENAI_API_KEY"] = openai_api_key
+            yield fetch_http
+        return
 
-        # Initialize client
-        self.openai = AsyncOpenAI(api_key=openai_api_key)
+    try:
+        from crawl4ai import AsyncWebCrawler, BrowserConfig, CacheMode, CrawlerRunConfig
+    except ImportError:
+        logger.error('--browser needs Crawl4AI: pip install ".[browser]", then crawl4ai-setup')
+        sys.exit(1)
 
-        # Create output directory
-        os.makedirs(self.output_dir, exist_ok=True)
+    run_config = CrawlerRunConfig(cache_mode=CacheMode.BYPASS)
+    async with AsyncWebCrawler(config=BrowserConfig(headless=True)) as crawler:
 
-        # Define the extraction schema for structure
-        self.structure_schema = {
-            "name": "PineScript Documentation",
-            "baseSelector": "main",  # Main content area
-            "fields": [
-                {"name": "title", "selector": "h1", "type": "text"},
-                {
-                    "name": "content",
-                    "selector": "main > div",  # Main content excluding navigation
-                    "type": "html",
-                },
-                {
-                    "name": "navigation",
-                    "selector": "nav",  # Left navigation menu
-                    "type": "html",
-                },
-                {
-                    "name": "toc",
-                    "selector": "[aria-label='Table of contents']",  # Right-side TOC
-                    "type": "html",
-                },
-            ],
-        }
+        async def fetch_browser(url: str) -> str:
+            result = await crawler.arun(url=url, config=run_config)
+            if not result.success or (result.status_code or 0) >= 400:
+                raise RuntimeError(
+                    f"status {result.status_code}: {result.error_message or 'no error message'}"
+                )
+            return result.html
 
-        # Semaphore to limit concurrent embedding API calls
-        self.sem = asyncio.Semaphore(5)
+        yield fetch_browser
 
-    def normalize_url(self, url: str) -> str:
-        """Convert relative URLs to absolute and clean them"""
-        if not url:
-            return ""
 
-        # Remove anchor tags and query parameters
-        url = url.split("#")[0].split("?")[0]
+async def fetch_doc_urls(fetch: Fetch) -> list[str]:
+    """Fetch all doc page URLs from the welcome page navigation."""
+    soup = BeautifulSoup(await fetch(f"{BASE_URL}/welcome/"), "html.parser")
+    urls: set[str] = set()
 
-        # Skip external links and special protocols
-        if url.startswith(("http", "https")) and not url.startswith(self.base_url):
-            return ""
-        if url.startswith(("mailto:", "tel:", "javascript:")):
-            return ""
-
-        # Handle relative URLs
-        if not url.startswith("http"):
-            if url.startswith("/"):
-                url = f"https://www.tradingview.com{url}"
+    # Find nav/sidebar links
+    for nav in soup.find_all(["nav", "div"], class_=["toc", "sidebar"]):
+        for a in nav.find_all("a", href=True):
+            href = a["href"].split("#")[0].split("?")[0]
+            if not href:
+                continue
+            if href.startswith("/pine-script-docs"):
+                full = f"https://www.tradingview.com{href}"
+            elif href.startswith(BASE_URL):
+                full = href
             else:
-                url = f"{self.base_url}/{url}"
+                continue
+            urls.add(full.rstrip("/") + "/")
 
-        return url
+    # Also scan all links in the page body matching the docs pattern
+    for a in soup.find_all("a", href=True):
+        href = a["href"].split("#")[0].split("?")[0]
+        if href.startswith("/pine-script-docs/") and "/welcome" not in href:
+            full = f"https://www.tradingview.com{href}"
+            urls.add(full.rstrip("/") + "/")
 
-    async def get_all_doc_urls(self) -> list[str]:
-        """Extract all documentation URLs from the navigation menu"""
-        urls = set()
-        logger.info("Starting to collect URLs...")
+    return sorted(urls)
 
-        # Start with main sections from left navigation
-        browser_config = BrowserConfig(
-            headless=True, extra_args=["--disable-gpu", "--disable-dev-shm-usage", "--no-sandbox"]
+
+async def fetch_page_markdown(fetch: Fetch, url: str) -> tuple[str, str]:
+    """Fetch a page and convert to markdown. Returns (title, markdown)."""
+    soup = BeautifulSoup(await fetch(url), "html.parser")
+
+    # Extract title
+    h1 = soup.find("h1")
+    title = h1.get_text(strip=True) if h1 else url.rstrip("/").split("/")[-1].capitalize()
+
+    # Get main content area
+    main = soup.find("main") or soup.find("article") or soup.find("div", class_="content")
+    if not main:
+        main = soup.body
+
+    # Remove nav elements
+    for nav in main.find_all(["nav", "header", "footer"]):
+        nav.decompose()
+
+    markdown = H2T.handle(str(main))
+    return title, markdown
+
+
+def split_into_sections(markdown: str, url: str, page_title: str) -> list[dict]:
+    """Split markdown into chunks with headers, using code-aware chunking.
+
+    Returns dicts with keys: url, title, content, chunk_index, content_type.
+    The caller may later enrich `content` with a contextual prefix and set
+    `contextual_prefix` before inserting into the database.
+    """
+    sections: list[dict] = []
+    lines = markdown.split("\n")
+
+    # Remove page title line if present
+    if lines and lines[0].startswith("# "):
+        lines = lines[1:]
+
+    # First pass: heading-based sections
+    raw_sections: list[dict[str, str]] = []
+    current_section: str | None = None
+    current_content: list[str] = []
+
+    for line in lines:
+        if line.startswith(("## ", "### ")):
+            if current_section and current_content:
+                content = "\n".join(current_content).strip()
+                if content:
+                    raw_sections.append({"title": current_section, "content": content})
+            current_section = line.lstrip("#").strip()
+            current_content = []
+        elif current_section:
+            current_content.append(line)
+        else:
+            current_content.append(line)
+
+    # Save last section
+    if current_section and current_content:
+        content = "\n".join(current_content).strip()
+        if content:
+            raw_sections.append({"title": current_section, "content": content})
+
+    # Pre-heading content
+    if not current_section and current_content:
+        content = "\n".join(current_content).strip()
+        if content:
+            raw_sections.append({"title": page_title, "content": content})
+
+    # Whole doc fallback
+    if not raw_sections and lines:
+        content = "\n".join(lines).strip()
+        if content:
+            raw_sections.append({"title": page_title, "content": content})
+
+    # Second pass: code-aware split + contextual headers + content type detection
+    chunk_idx = 0
+    for raw in raw_sections:
+        section_title = raw["title"]
+        # code_aware_split replaces recursive_character_split: preserves code blocks
+        chunks = code_aware_split(
+            raw["content"], chunk_size=CHUNK_SIZE, chunk_overlap=CHUNK_OVERLAP
+        )
+        for chunk in chunks:
+            if not chunk.strip():
+                continue
+            enriched = prepend_chunk_header(page_title, section_title, chunk)
+            section_id = re.sub(r"[^a-z0-9]+", "-", section_title.lower())
+            sections.append(
+                {
+                    "url": f"{url}#{section_id}-{chunk_idx}",
+                    "title": f"{page_title} - {section_title}",
+                    "content": enriched,
+                    "raw_chunk": chunk,  # stored for contextual prefix generation
+                    "chunk_index": chunk_idx,
+                    "content_type": detect_content_type(chunk),
+                    "contextual_prefix": None,  # filled in process_and_store if --contextual
+                }
+            )
+            chunk_idx += 1
+
+    return sections
+
+
+async def generate_embedding(
+    openai_client: AsyncOpenAI, text: str, sem: asyncio.Semaphore
+) -> list[float] | None:
+    """Generate embedding with concurrency limit."""
+    async with sem:
+        try:
+            resp = await openai_client.embeddings.create(input=text, model=EMBEDDING_MODEL)
+            return resp.data[0].embedding
+        except Exception as exc:
+            logger.warning("Embedding error: %s", exc)
+            return None
+
+
+async def process_and_store(
+    pool: asyncpg.Pool,
+    openai_client: AsyncOpenAI,
+    sem: asyncio.Semaphore,
+    url: str,
+    title: str,
+    markdown: str,
+    contextual_client: AsyncOpenAI | None = None,
+) -> tuple[list[str], int]:
+    """Process a page: split → (optional contextual prefix) → embed → upsert.
+
+    Returns the URLs of the chunks stored and the number of failures;
+    a page that yields no chunks counts as one failure.
+    """
+    sections = split_into_sections(markdown, url, title)
+    if not sections:
+        return [], 1
+
+    stored: list[str] = []
+    failed = 0
+    for section in sections:
+        raw_chunk = section.get("raw_chunk", section["content"])
+        embed_content = section["content"]  # default: header + chunk
+        contextual_prefix: str | None = None
+
+        # Tier 2: LLM contextual prefix (opt-in via --contextual)
+        if contextual_client is not None:
+            async with sem:
+                try:
+                    prefix = await generate_contextual_prefix(
+                        chunk=raw_chunk,
+                        page_title=title,
+                        full_page_content=markdown,
+                        openai_client=contextual_client,
+                        model=CONTEXTUAL_MODEL,
+                    )
+                    contextual_prefix = prefix
+                    # Enriched content used for embedding: context marker + chunk
+                    embed_content = f"[Context: {prefix}]\n\n{raw_chunk}"
+                except Exception as exc:
+                    logger.warning("Contextual prefix failed for %s, chunk skipped: %s", url, exc)
+                    failed += 1
+                    continue
+
+        embedding_text = f"title: {section['title']}\n\ncontent: {embed_content}"
+        embedding = await generate_embedding(openai_client, embedding_text, sem)
+        if not embedding:
+            failed += 1
+            continue
+
+        embedding_json = pydantic_core.to_json(embedding).decode()
+        await pool.execute(
+            """
+            INSERT INTO pinescript_docs
+              (url, title, content, embedding, search_vector,
+               chunk_index, content_type, contextual_prefix)
+            VALUES ($1, $2, $3, $4,
+                    to_tsvector('english', coalesce($2, '') || ' ' || coalesce($3, '')),
+                    $5, $6, $7)
+            ON CONFLICT (url) DO UPDATE SET
+              content           = EXCLUDED.content,
+              embedding         = EXCLUDED.embedding,
+              search_vector     = EXCLUDED.search_vector,
+              chunk_index       = EXCLUDED.chunk_index,
+              content_type      = EXCLUDED.content_type,
+              contextual_prefix = EXCLUDED.contextual_prefix
+            """,
+            section["url"],
+            section["title"],
+            section["content"],
+            embedding_json,
+            section["chunk_index"],
+            section["content_type"],
+            contextual_prefix,
+        )
+        stored.append(section["url"])
+
+    return stored, failed
+
+
+async def run_crawl(clear: bool = False, contextual: bool = False, browser: bool = False) -> None:
+    openai_api_key = configured_key("OPENAI_API_KEY")
+    if not openai_api_key:
+        logger.error("OPENAI_API_KEY not set")
+        sys.exit(1)
+
+    # Embedding client — always uses OpenAI directly
+    openai_client = AsyncOpenAI(api_key=openai_api_key)
+    sem = asyncio.Semaphore(5)
+
+    # Contextual prefix client — uses OpenRouter for cheaper LLM access
+    contextual_client: AsyncOpenAI | None = None
+    if contextual:
+        openrouter_key = configured_key("OPENROUTER_API_KEY")
+        if not openrouter_key:
+            logger.error("--contextual needs OPENROUTER_API_KEY")
+            sys.exit(1)
+        contextual_client = AsyncOpenAI(
+            api_key=openrouter_key,
+            base_url=OPENROUTER_BASE_URL,
+        )
+        logger.info(
+            "Contextual mode ENABLED — model: %s, max_page_chars: %d",
+            CONTEXTUAL_MODEL,
+            MAX_PAGE_CONTEXT_CHARS,
         )
 
-        # THIS IS CRITICAL - the /welcome/ path is the entry point that works
-        welcome_url = f"{self.base_url}/welcome/"
-        logger.info("Starting from: %s", welcome_url)
+    async with open_fetcher(browser) as fetch:
+        # Step 1: collect URLs
+        logger.info("Collecting documentation URLs...")
+        urls = await fetch_doc_urls(fetch)
+        logger.info("Found %d documentation pages", len(urls))
 
-        async with AsyncWebCrawler(config=browser_config) as crawler:
-            result = await crawler.arun(url=welcome_url)
-            if result.success:
-                logger.info("Successfully accessed the main page")
-                soup = BeautifulSoup(result.html, "html.parser")
-
-                # Find all navigation elements
-                nav_elements = soup.find_all(["nav", "div"], class_=["toc", "sidebar"])
-                for nav in nav_elements:
-                    for link in nav.find_all("a"):
-                        href = link.get("href")
-                        if href:
-                            full_url = self.normalize_url(href)
-                            if full_url:
-                                urls.add(full_url)
-                                logger.debug("Found URL: %s", full_url)
-            else:
-                logger.warning("Failed to access main page: %s", result.error_message)
-
-                # Fallback to a v5 link if v6 doesn't work
-                fallback_url = f"{self.base_url}/en/v5/welcome/"
-                logger.info("Trying fallback: %s", fallback_url)
-
-                fallback_result = await crawler.arun(url=fallback_url)
-                if fallback_result.success:
-                    logger.info("Successfully accessed fallback page")
-                    soup = BeautifulSoup(fallback_result.html, "html.parser")
-
-                    # Find all navigation elements
-                    nav_elements = soup.find_all(["nav", "div"], class_=["toc", "sidebar"])
-                    for nav in nav_elements:
-                        for link in nav.find_all("a"):
-                            href = link.get("href")
-                            if href:
-                                full_url = self.normalize_url(href)
-                                if full_url:
-                                    urls.add(full_url)
-                                    logger.debug("Found URL: %s", full_url)
-
-        # If we found no URLs, try some common paths
         if not urls:
-            logger.warning("No URLs found in navigation, trying common paths...")
-            common_paths = [
-                "welcome/",
-                "introduction/",
-                "concepts/",
-                "language/",
-                "essential/",
-                "resources/",
-                "reference/",
-                "faq/",
-            ]
+            logger.error("No URLs found!")
+            sys.exit(1)
 
-            for path in common_paths:
-                urls.add(f"{self.base_url}/{path}")
-
-        urls_list = sorted(urls)
-        logger.info("Total URLs found: %d", len(urls_list))
-        return urls_list
-
-    # NEW PROCESSING METHODS
-
-    def clean_navigation(self, text):
-        """Remove navigation elements and links"""
-        # Remove navigation sections
-        text = re.sub(r"Version Version.*?Auto", "", text, flags=re.DOTALL)
-        text = re.sub(r"\* \[.*?\n", "", text)
-        text = re.sub(r"Copyright © .*?TradingView.*?\n", "", text)
-        text = re.sub(r"On this page.*?\n", "", text)
-        # Clean up additional navigation elements
-        text = re.sub(r"\[ User Manual \].*?\n", "", text)
-        text = re.sub(r"\[ Previous .*? \]", "", text)
-        text = re.sub(r"\[ Next .*? \]", "", text)
-        return text
-
-    def extract_code_blocks(self, text):
-        """Preserve and clean code blocks"""
-        # Find Pine Script code blocks
-        code_blocks = re.findall(r"```(?:pine)?(.*?)```", text, re.DOTALL)
-        clean_blocks = []
-        for block in code_blocks:
-            # Clean the code block
-            clean_block = block.strip()
-            if clean_block:
-                clean_blocks.append(f"```pine\n{clean_block}\n```")
-        return clean_blocks
-
-    def extract_function_docs(self, text):
-        """Extract function documentation"""
-        # Find function descriptions
-        functions = re.findall(r"@function.*?@returns.*?\n", text, re.DOTALL)
-        return functions
-
-    def process_content(self, raw_content, url):
-        """Process raw content into a cleaner format for embedding"""
-        # Skip if no real content
-        if len(raw_content) < 100 or "User Manual" not in raw_content:
-            return raw_content
-
-        # Clean navigation and basic structure
-        content = self.clean_navigation(raw_content)
-
-        # Extract valuable parts
-        code_blocks = self.extract_code_blocks(content)
-        function_docs = self.extract_function_docs(content)
-
-        # Extract main content sections (Q&A format in FAQ)
-        sections = re.findall(r"##\s+\[(.*?)\].*?\n(.*?)(?=##|\Z)", content, re.DOTALL)
-
-        # Build processed content
-        processed = []
-
-        if sections:
-            for title, section in sections:
-                if any(
-                    keyword in section.lower()
-                    for keyword in ["pine", "script", "function", "indicator", "value", "parameter"]
-                ):
-                    clean_section = re.sub(r"\[\^.*?\]", "", section)  # Remove footnotes
-                    clean_section = re.sub(r"\(https://.*?\)", "", clean_section)  # Remove links
-                    processed.append(f"## {title}\n{clean_section.strip()}")
-
-        if code_blocks:
-            processed.append("\n## Code Examples\n")
-            processed.extend(code_blocks)
-
-        if function_docs:
-            processed.append("\n## Function Documentation\n")
-            processed.extend(function_docs)
-
-        # If nothing valuable extracted, return original content
-        if not processed:
-            return raw_content
-
-        return "\n\n".join(processed)
-
-    async def generate_embedding(self, text: str) -> list[float]:
-        """Generate embedding for text using OpenAI API"""
-        async with self.sem:
-            try:
-                # Limit text length to avoid token limit issues
-                max_length = 16000  # About 4000 tokens
-                if len(text) > max_length:
-                    logger.debug("Truncating text from %d to %d characters", len(text), max_length)
-                    text = text[:max_length]
-
-                response = await self.openai.embeddings.create(input=text, model=EMBEDDING_MODEL)
-                return response.data[0].embedding
-            except Exception as e:
-                logger.error("Error generating embedding: %s", e)
-                return []
-
-    async def crawl_docs(self, urls: list[str]):
-        """Crawl documentation pages and store in vector database"""
-        logger.info("Starting crawling process...")
-
-        # Configure extraction strategy
-        structure_strategy = JsonCssExtractionStrategy(schema=self.structure_schema, verbose=True)
-
-        browser_config = BrowserConfig(
-            headless=True, extra_args=["--disable-gpu", "--disable-dev-shm-usage", "--no-sandbox"]
-        )
-
-        timestamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
-        combined_path = f"{self.output_dir}/all_docs_{timestamp}.md"
-        failed_path = f"{self.output_dir}/failed_urls_{timestamp}.txt"
-
-        # Connect to database
+        # Step 2: crawl + process + store
         async with database_connect(True) as pool:
-            # Create schema if needed + run migration for tsvector + cosine index
             await create_schema(pool)
             await run_migration(pool)
 
-            # Process URLs
-            async with AsyncWebCrawler(config=browser_config) as crawler:
-                success = 0
-                failed = 0
+            stored_urls: list[str] = []
+            failures = 0
+            for i, url in enumerate(urls, 1):
+                try:
+                    logger.info("[%d/%d] Crawling: %s", i, len(urls), url)
+                    title, markdown = await fetch_page_markdown(fetch, url)
 
-                with (
-                    open(combined_path, "w", encoding="utf-8") as combined_file,
-                    open(failed_path, "w", encoding="utf-8") as failed_file,
-                ):
-                    # Process in small batches
-                    batch_size = 3
-                    for i in range(0, len(urls), batch_size):
-                        batch = urls[i : i + batch_size]
-                        total_batches = (len(urls) + batch_size - 1) // batch_size
-                        logger.info("Processing batch %d/%d", i // batch_size + 1, total_batches)
+                    if not markdown or len(markdown) < 50:
+                        logger.warning("  → Empty or too short, skipping")
+                        failures += 1
+                        continue
 
-                        for url in batch:
-                            try:
-                                if url in self.visited_urls:
-                                    logger.debug("Already visited %s, skipping", url)
-                                    continue
+                    stored, failed = await process_and_store(
+                        pool,
+                        openai_client,
+                        sem,
+                        url,
+                        title,
+                        markdown,
+                        contextual_client=contextual_client,
+                    )
+                    stored_urls += stored
+                    failures += failed
+                    logger.info("  → %d chunks stored (total: %d)", len(stored), len(stored_urls))
 
-                                self.visited_urls.add(url)
-                                logger.info("Crawling: %s", url)
+                    # Rate limit: 1 second between pages
+                    await asyncio.sleep(1)
 
-                                # Use the extraction strategy
-                                result = await crawler.arun(
-                                    url=url, extraction_strategy=structure_strategy
-                                )
+                except Exception as exc:
+                    logger.error("  → Error: %s", exc)
+                    failures += 1
 
-                                if result.success:
-                                    # Get page name for file
-                                    page_name = url.rstrip("/").split("/")[-1] or "index"
-                                    file_path = f"{self.output_dir}/{page_name}_{timestamp}.md"
-
-                                    # Handle both str and MarkdownGenerationResult
-                                    if isinstance(result.markdown, str):
-                                        markdown = result.markdown
-                                    else:
-                                        markdown = (
-                                            result.markdown.raw_markdown if result.markdown else ""
-                                        )
-
-                                    # Save individual file
-                                    with open(file_path, "w", encoding="utf-8") as f:
-                                        f.write(f"# {page_name}\n\n")
-                                        f.write(f"Source: {url}\n\n")
-                                        f.write(markdown)
-
-                                    # Add to combined file
-                                    combined_file.write(f"\n\n# {page_name}\n\n")
-                                    combined_file.write(f"Source: {url}\n\n")
-                                    combined_file.write(markdown)
-                                    combined_file.write("\n\n---\n\n")
-
-                                    # Process for vector database
-                                    await self.process_and_store_document(url, markdown, pool)
-
-                                    success += 1
-                                    logger.info("Successfully processed: %s", page_name)
-                                else:
-                                    logger.warning(
-                                        "Failed to crawl %s: %s", url, result.error_message
-                                    )
-                                    failed_file.write(f"{url}: {result.error_message}\n")
-                                    failed += 1
-
-                            except Exception as e:
-                                logger.error("Error processing %s: %s", url, e)
-                                failed_file.write(f"{url}: {e!s}\n")
-                                failed += 1
-
-                        # Rate limiting between batches
-                        await asyncio.sleep(2)
-
-                # Count documents in database
-                count = await pool.fetchval("SELECT COUNT(*) FROM pinescript_docs")
-                logger.info(
-                    "Crawling completed — processed: %d, failed: %d, db sections: %d",
-                    success,
-                    failed,
-                    count,
+            # --clear runs last, so a failed crawl leaves the old rows in place
+            if clear and stored_urls and not failures:
+                status = await pool.execute(
+                    "DELETE FROM pinescript_docs WHERE url <> ALL($1::text[])", stored_urls
                 )
+                logger.info("--clear removed the rows this crawl did not write (%s)", status)
 
-    async def process_and_store_document(self, url: str, markdown: str, pool: asyncpg.Pool):
-        """Process a document and store its chunks in the database"""
-        if not markdown:
-            logger.debug("No content for %s, skipping", url)
-            return
+            final_count = await pool.fetchval("SELECT COUNT(*) FROM pinescript_docs")
+            logger.info("Crawl finished — %d total chunks in database", final_count)
 
-        # Process the content before splitting and storing
-        processed_content = self.process_content(markdown, url)
-
-        # Split document into sections based on headings
-        sections = self.split_into_sections(processed_content, url)
-
-        if not sections:
-            logger.debug("No valid sections found for %s", url)
-            return
-
-        logger.info("Processing %d sections from %s", len(sections), url)
-
-        # Process each section
-        for section in sections:
-            # Check if already exists
-            exists = await pool.fetchval(
-                "SELECT 1 FROM pinescript_docs WHERE url = $1", section["url"]
-            )
-
-            if exists:
-                logger.debug("Section already exists: %s", section["url"])
-                continue
-
-            # Generate embedding
-            embedding_text = f"title: {section['title']}\n\ncontent: {section['content']}"
-            embedding = await self.generate_embedding(embedding_text)
-
-            if not embedding:
-                logger.warning("Failed to generate embedding for %s", section["url"])
-                continue
-
-            # Convert to JSON
-            embedding_json = pydantic_core.to_json(embedding).decode()
-
-            # Insert into database with tsvector for hybrid search
-            await pool.execute(
-                """
-                INSERT INTO pinescript_docs (url, title, content, embedding, search_vector)
-                VALUES ($1, $2, $3, $4,
-                        to_tsvector('english', coalesce($2, '') || ' ' || coalesce($3, '')))
-                """,
-                section["url"],
-                section["title"],
-                section["content"],
-                embedding_json,
-            )
-
-            logger.debug("Inserted section: %s", section["title"])
-
-    def split_into_sections(self, markdown: str, url: str) -> list[dict[str, str]]:
-        """Split markdown into chunks using recursive character splitting with overlap.
-
-        Uses heading structure to identify sections, then applies recursive
-        character splitting within each section. Each chunk gets a contextual
-        header prepended for better embedding quality.
-        """
-        sections = []
-        lines = markdown.split("\n")
-
-        # Extract page title from first heading or URL
-        page_title = url.split("/")[-1].replace(".html", "").capitalize()
-        if lines and lines[0].startswith("# "):
-            page_title = lines[0][2:].strip()
-            lines = lines[1:]
-
-        # First pass: identify heading-based sections
-        raw_sections: list[dict[str, str]] = []
-        current_section = None
-        current_content: list[str] = []
-
-        for line in lines:
-            if line.startswith(("## ", "### ")):
-                # Save previous section
-                if current_section and current_content:
-                    content = "\n".join(current_content).strip()
-                    if content:
-                        raw_sections.append(
-                            {
-                                "title": current_section,
-                                "content": content,
-                            }
-                        )
-                # Start new section
-                heading = line.lstrip("#").strip()
-                current_section = heading
-                current_content = []
-            elif current_section:
-                current_content.append(line)
-            else:
-                # Content before any heading — use page title
-                current_content.append(line)
-
-        # Save last section
-        if current_section and current_content:
-            content = "\n".join(current_content).strip()
-            if content:
-                raw_sections.append(
-                    {
-                        "title": current_section,
-                        "content": content,
-                    }
-                )
-
-        # Handle pre-heading content
-        if not current_section and current_content:
-            content = "\n".join(current_content).strip()
-            if content:
-                raw_sections.append(
-                    {
-                        "title": page_title,
-                        "content": content,
-                    }
-                )
-
-        # If no sections found at all, treat entire doc as one section
-        if not raw_sections and lines:
-            content = "\n".join(lines).strip()
-            if content:
-                raw_sections.append(
-                    {
-                        "title": page_title,
-                        "content": content,
-                    }
-                )
-
-        # Second pass: recursive character split within each section
-        chunk_idx = 0
-        for raw in raw_sections:
-            section_title = raw["title"]
-            chunks = recursive_character_split(
-                raw["content"],
-                chunk_size=CHUNK_SIZE,
-                chunk_overlap=CHUNK_OVERLAP,
-            )
-
-            for chunk in chunks:
-                if not chunk.strip():
-                    continue
-
-                # Prepend contextual chunk header
-                enriched = prepend_chunk_header(page_title, section_title, chunk)
-
-                section_id = re.sub(r"[^a-z0-9]+", "-", section_title.lower())
-                sections.append(
-                    {
-                        "url": f"{url}#{section_id}-{chunk_idx}",
-                        "title": f"{page_title} - {section_title}",
-                        "content": enriched,
-                    }
-                )
-                chunk_idx += 1
-
-        return sections
-
-    async def run(self):
-        """Main execution method"""
-        logger.info("Starting PineScript documentation crawler...")
-        urls = await self.get_all_doc_urls()
-        if not urls:
-            logger.error("No documentation pages found!")
-            return
-
-        logger.info("Found %d documentation pages", len(urls))
-        await self.crawl_docs(urls)
-
-
-async def clear_database():
-    """Clear the pinescript_docs table"""
-    logger.info("Clearing existing database entries...")
-
-    async with database_connect(False) as pool:
-        # Count before deletion
-        count_before = await pool.fetchval("SELECT COUNT(*) FROM pinescript_docs")
-        logger.info("Found %d existing records", count_before)
-
-        # Delete all records
-        await pool.execute("DELETE FROM pinescript_docs")
-
-        # Count after deletion
-        count_after = await pool.fetchval("SELECT COUNT(*) FROM pinescript_docs")
-        logger.info(
-            "Deleted %d records — database now contains %d",
-            count_before - count_after,
-            count_after,
+    if failures or not stored_urls:
+        logger.error(
+            "Pages or chunks failed: %d, chunks stored: %d%s",
+            failures,
+            len(stored_urls),
+            "; --clear deleted nothing" if clear else "",
         )
+        sys.exit(1)
 
 
-async def main():
-    """Main function"""
-    if len(sys.argv) > 1 and sys.argv[1] == "--clear":
-        # Clear the database first
-        await clear_database()
-
-    crawler = PineScriptDocsCrawler()
-    await crawler.run()
+async def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description="Crawl the Pine Script v6 docs into the database.")
+    parser.add_argument(
+        "--browser",
+        action="store_true",
+        help='render the pages with Crawl4AI (pip install ".[browser]", then crawl4ai-setup)',
+    )
+    parser.add_argument(
+        "--contextual",
+        action="store_true",
+        help="add an LLM prefix to each chunk via OpenRouter (needs OPENROUTER_API_KEY)",
+    )
+    parser.add_argument(
+        "--clear",
+        action="store_true",
+        help="delete the rows this crawl did not write, once every page and chunk is stored",
+    )
+    args = parser.parse_args(argv)
+    await run_crawl(clear=args.clear, contextual=args.contextual, browser=args.browser)
 
 
 if __name__ == "__main__":

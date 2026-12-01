@@ -75,7 +75,7 @@ docker run --name pinescript-pgvector \
 4. **Initialize the database**
 
    ```bash
-   python init_db.py
+   python db.py init
    ```
 
 5. **Populate the database with Pine Script documentation**
@@ -83,6 +83,8 @@ docker run --name pinescript-pgvector \
    ```bash
    python pinescript_crawler.py
    ```
+
+   The crawler fetches the pages over plain HTTP. With `--browser` it renders them in a headless browser through Crawl4AI instead: install it with `pip install ".[browser]"`, then download its browser once with `crawl4ai-setup`. Code examples keep their line breaks only with `--browser`; over plain HTTP each one comes out on a single line.
 
 6. **Start using the Streamlit UI**
 
@@ -93,7 +95,7 @@ docker run --name pinescript-pgvector \
    Or, for CLI interface:
 
    ```bash
-   python interactive.py
+   python run.py interactive
    ```
 
 ## Usage Examples
@@ -111,23 +113,16 @@ streamlit run streamlit_ui.py
 Launch an interactive shell for conversational access to the agent:
 
 ```bash
-python interactive.py
+python run.py interactive
 ```
 
 Example session:
 ```
-=================================================================
- Pine Script Expert Agent - Interactive Shell 
-=================================================================
-Ask any question about Pine Script v6 or type 'exit' to quit.
-Type 'clear' to clear the conversation history.
-=================================================================
+Ask any question about Pine Script v6.
+Type 'clear' to forget the conversation, 'exit' to quit.
 
 > How do I create a simple moving average crossover strategy?
 
-Processing your question...
-
-================================================================================
 To create a simple moving average crossover strategy in Pine Script v6, you'll need to:
 
 1. Set up your indicator or strategy
@@ -181,7 +176,6 @@ You can customize this by changing:
 - Length parameters
 - Adding additional conditions
 - Adding stop-loss and take-profit levels
-================================================================================
 
 > 
 ```
@@ -200,16 +194,16 @@ The project includes tools to inspect the vector database:
 
 ```bash
 # Count documents in the database
-python db_inspect.py count
+python db.py count
 
 # List document titles (first 20)
-python db_inspect.py list
+python db.py list
 
 # View a specific document
-python db_inspect.py view 508
+python db.py view 508
 
 # Test search functionality
-python db_inspect.py search "how to use request.security for different timeframes"
+python db.py search "how to use request.security for different timeframes"
 ```
 
 ## RAG Pipeline — Evaluation Results
@@ -248,12 +242,14 @@ python tests/ragas_eval.py --retrieval baseline --output results/baseline_YYYYMM
 
 ### Running the Contextual Re-Crawl (Tier 2 activation)
 
+Both commands fetch over plain HTTP; add `--browser` to render the pages through Crawl4AI.
+
 ```bash
-# Standard re-crawl (code-aware split, free)
-python pinescript_recrawl_light.py --clear
+# Standard crawl (no LLM prefix)
+python pinescript_crawler.py --clear
 
 # Contextual re-crawl (LLM prefix per chunk — ~$8, ~2h for 4,910 chunks)
-python pinescript_recrawl_light.py --contextual --clear
+python pinescript_crawler.py --contextual --clear
 ```
 
 ---
@@ -262,13 +258,9 @@ python pinescript_recrawl_light.py --contextual --clear
 
 - **`agent.py`**: Core agent implementation with RAG capabilities
 - **`pinescript_crawler.py`**: Documentation crawler and vector database population
-- **`db_schema.py`**: Database schema definitions
+- **`db.py`**: Database schema and connection, plus the commands to set up, inspect and clear it (`python db.py -h`)
 - **`streamlit_ui.py`**: Web-based user interface with persistent chat history
-- **`interactive.py`**: Command-line interface
-- **`run.py`**: Convenience runner for various operation modes
-- **`init_db.py`**: Database initialization
-- **`clear_database.py`**: Database cleaning utility
-- **`db_inspect.py`**: Database inspection tools
+- **`run.py`**: Command-line interface for a single query, an interactive shell, or a database check
 
 ## Advanced Configuration
 
@@ -296,7 +288,7 @@ All presets route through [OpenRouter](https://openrouter.ai/) — add your API 
 
 ### Environment Variables
 
-Copy `.env.example` to `.env` and fill in your keys. A variable missing from `.env` can also come from the environment; when the API keys or `DATABASE_URL` are set in both, the app and the crawlers use the `.env` value. Only `OPENAI_API_KEY` is required, and the `DATABASE_URL` default matches the Docker command in the Quick Start.
+Copy `.env.example` to `.env` and fill in your keys. A variable can also come from the environment, and when it is set in both places the environment wins. Only `OPENAI_API_KEY` is required, and the `DATABASE_URL` default matches the Docker command in the Quick Start.
 
 | Variable | Default | What it does |
 |----------|---------|--------------|
@@ -321,7 +313,7 @@ Copy `.env.example` to `.env` and fill in your keys. A variable missing from `.e
 | `PINESCRIPT_MAX_PAGE_CONTEXT_CHARS` | `8000` | Page characters sent with each chunk with `--contextual` |
 | `PINESCRIPT_VECTOR_SEARCH_LIMIT` | `8` | Results of `tests/ragas_eval.py --retrieval baseline`; the agent does not use it |
 
-`PINESCRIPT_EMBEDDING_MODEL` must return 1536 dimensions, the size of the `embedding` column in `db_schema.py`, so a model with another size fails until that column changes. Above 2,000 dimensions, as with `text-embedding-3-large` (3,072), the HNSW index there has to change too, because pgvector indexes `vector` columns up to 2,000 dimensions. The stored chunks and the questions must come from the same model: after changing it, empty the table with `python clear_database.py` and crawl again.
+`PINESCRIPT_EMBEDDING_MODEL` must return 1536 dimensions, the size of the `embedding` column in `db.py`, so a model with another size fails until that column changes. Above 2,000 dimensions, as with `text-embedding-3-large` (3,072), the HNSW index there has to change too, because pgvector indexes `vector` columns up to 2,000 dimensions. The stored chunks and the questions must come from the same model: after changing it, empty the table with `python db.py clear` and crawl again.
 
 ### Custom Database Connection
 

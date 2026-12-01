@@ -1,37 +1,14 @@
 #!/usr/bin/env python3
-"""
-Run script for the Pine Script Expert Agent.
-This script provides a convenient way to run different commands.
-"""
+"""Command line for the Pine Script Expert agent: a question, a chat, or a database check."""
 
+import argparse
 import asyncio
 import sys
-
-from dotenv import load_dotenv
-
-# Load environment variables
-load_dotenv()
-
-
-def print_usage():
-    """Print usage instructions"""
-    print("Usage:")
-    print("  python run.py interactive [--model PRESET]  - Run the interactive shell")
-    print("  python run.py query <query> [--model PRESET] - Run a single query")
-    print("  python run.py check                         - Check the database setup")
-    print()
-    print("Model presets (via --model):")
-    print("  default  - openai/gpt-4.1-mini")
-    print("  codex    - openai/gpt-5.3-codex")
-    print("  opus     - anthropic/claude-opus-4-6")
-    print("  flash    - google/gemini-3-flash-preview")
-    print("  <any>    - pass a raw OpenRouter model ID directly")
 
 
 async def check_database():
     """Check the database setup"""
-    from agent import database_connect
-    from db_schema import validate_schema
+    from db import database_connect, validate_schema
 
     try:
         async with database_connect(False) as pool:
@@ -50,80 +27,90 @@ async def check_database():
                     )
             else:
                 print(
-                    "Database schema is not valid. Run 'python init_db.py' to set up the database."
+                    "Database schema is not valid. Run 'python db.py init' to set up the database."
                 )
     except Exception as e:
         print(f"Error checking database: {e}")
 
 
-def _extract_model_flag(args: list[str]) -> tuple[str | None, list[str]]:
-    """Pull --model VALUE out of args, return (preset, remaining_args)."""
-    if "--model" in args:
-        idx = args.index("--model")
-        if idx + 1 < len(args):
-            preset = args[idx + 1]
-            remaining = args[:idx] + args[idx + 2 :]
-            return preset, remaining
-        return None, args
-    return None, args
+async def query(question: str, preset: str | None) -> None:
+    """Answer one question and print the response."""
+    from agent import run_agent
+
+    if preset:
+        from config import MODEL_PRESETS, get_preset
+
+        label = (
+            preset if preset not in MODEL_PRESETS else f"{preset} ({get_preset(preset)['model']})"
+        )
+        print(f"Model: {label}")
+    result = await run_agent(question, preset=preset)
+
+    if result:
+        print("\nResponse:")
+        print(result.output.response)
 
 
-async def run_command(command, args):
-    """Run a command.
+async def interactive(preset: str | None) -> None:
+    """Chat until 'exit' or the end of input; each answer sees the earlier turns."""
+    from agent import run_agent
 
-    Args:
-        command: The command to run
-        args: The arguments for the command
-    """
-    preset, args = _extract_model_flag(args)
+    print("Ask any question about Pine Script v6.")
+    print("Type 'clear' to forget the conversation, 'exit' to quit.")
+    if preset:
+        print(f"Model preset: {preset}")
 
-    if command == "interactive":
-        from interactive import main
-
-        await main(preset=preset)
-
-    elif command == "query":
-        if not args:
-            print("Error: No query provided")
-            print("Usage: python run.py query <query> [--model PRESET]")
+    history = None
+    while True:
+        try:
+            question = input("\n> ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
             return
+        if question.lower() in ("exit", "quit", "q"):
+            return
+        if question.lower() in ("clear", "cls"):
+            history = None
+            print("Conversation history cleared.")
+            continue
+        if not question:
+            continue
 
-        from agent import run_agent
+        result = await run_agent(question, preset=preset, message_history=history)
+        if result is None:
+            print("Error: no response from the agent (details in the log above).")
+            continue
+        print("\n" + result.output.response)
+        history = result.all_messages()
 
-        query = " ".join(args)
-        if preset:
-            from config import MODEL_PRESETS, get_preset
 
-            label = (
-                preset
-                if preset not in MODEL_PRESETS
-                else f"{preset} ({get_preset(preset)['model']})"
+def main(argv: list[str] | None = None) -> None:
+    model_help = "a preset (default, codex, opus, flash; see config.py) or any OpenRouter model ID"
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    query_parser = commands.add_parser("query", help="answer one question")
+    query_parser.add_argument("question", nargs="+")
+    query_parser.add_argument("--model", help=model_help)
+    interactive_parser = commands.add_parser("interactive", help="chat in the terminal")
+    interactive_parser.add_argument("--model", help=model_help)
+    commands.add_parser("check", help="check the database schema and count the documents")
+    args = parser.parse_args(argv)
+
+    if args.command != "check":
+        from config import configured_key
+
+        if not configured_key("OPENAI_API_KEY"):
+            sys.exit(
+                "OPENAI_API_KEY is missing or a placeholder: "
+                "add your key to .env or export it in the shell."
             )
-            print(f"Model: {label}")
-        result = await run_agent(query, preset=preset)
 
-        if result:
-            print("\nResponse:")
-            print(result.output.response)
-
-    elif command == "check":
-        await check_database()
-
+    if args.command == "query":
+        asyncio.run(query(" ".join(args.question), args.model))
+    elif args.command == "interactive":
+        asyncio.run(interactive(args.model))
     else:
-        print(f"Unknown command: {command}")
-        print_usage()
-
-
-def main():
-    """Main entry point"""
-    if len(sys.argv) < 2 or {"-h", "--help"} & set(sys.argv[1:]):
-        print_usage()
-        return
-
-    command = sys.argv[1]
-    args = sys.argv[2:]
-
-    asyncio.run(run_command(command, args))
+        asyncio.run(check_database())
 
 
 if __name__ == "__main__":

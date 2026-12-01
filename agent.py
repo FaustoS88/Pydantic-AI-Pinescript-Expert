@@ -5,19 +5,13 @@ Architecture:
   - pinescript_rag  : Capability bundling the retrieve tool + expert instructions
   - Thinking        : Built-in capability for extended reasoning
   - Agent           : Thin shell composing the capabilities above
-
-The RAG pipeline (rag_utils.py), database schema (db_schema.py), and
-configuration (config.py) are unchanged from v1.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
-import os
 import sys
-from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
 import asyncpg
@@ -30,7 +24,6 @@ from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
 
 from config import (
-    DEFAULT_DATABASE_URL,
     DEFAULT_MODEL,
     EMBEDDING_MODEL,
     HYBRID_SEARCH_ALPHA,
@@ -47,6 +40,7 @@ from config import (
     configured_key,
     get_preset,
 )
+from db import database_connect
 from rag_utils import hybrid_retrieve
 
 load_dotenv()
@@ -56,35 +50,6 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
 logger = logging.getLogger(__name__)
-
-
-# ---------------------------------------------------------------------------
-# API key helper
-# ---------------------------------------------------------------------------
-
-
-def get_openai_api_key() -> str:
-    """Get OpenAI API key with validation and interactive prompt if needed."""
-    openai_api_key = configured_key("OPENAI_API_KEY")
-
-    if not openai_api_key:
-        logger.warning("OPENAI_API_KEY is not set or has a placeholder value.")
-        print("Please enter your OpenAI API key:")
-        openai_api_key = input("> ")
-        if not openai_api_key:
-            raise ValueError("OpenAI API key is required to continue.")
-        os.environ["OPENAI_API_KEY"] = openai_api_key
-
-        env_path = os.path.join(os.path.dirname(__file__), ".env")
-        try:
-            from dotenv import set_key
-
-            set_key(env_path, "OPENAI_API_KEY", openai_api_key)
-            logger.info("Updated OPENAI_API_KEY in %s", env_path)
-        except ImportError:
-            logger.warning("Could not update .env — dotenv.set_key not available")
-
-    return openai_api_key
 
 
 # ---------------------------------------------------------------------------
@@ -216,29 +181,6 @@ pinescript_agent = Agent(
 
 
 # ---------------------------------------------------------------------------
-# Database helper (unchanged)
-# ---------------------------------------------------------------------------
-
-
-@asynccontextmanager
-async def database_connect(create_db: bool = False) -> AsyncGenerator[asyncpg.Pool, None]:
-    """Connect to the pgvector database."""
-    db_url = os.getenv("DATABASE_URL", DEFAULT_DATABASE_URL)
-    logger.info("Connecting to database")
-    try:
-        pool = await asyncpg.create_pool(db_url)
-        logger.info("Database connection established")
-        try:
-            yield pool
-        finally:
-            await pool.close()
-            logger.info("Database connection closed")
-    except Exception as e:
-        logger.error("Error connecting to database: %s", e)
-        raise
-
-
-# ---------------------------------------------------------------------------
 # Model routing — v2 style
 #
 # v1: create_openrouter_model() → with agent.override(model=...): agent.run()
@@ -294,8 +236,7 @@ async def run_agent(question: str, preset: str | None = None, message_history=No
     """
     logger.info("Running agent with question: %s", question)
 
-    openai_api_key = get_openai_api_key()
-    openai = AsyncOpenAI(api_key=openai_api_key)
+    openai = AsyncOpenAI()
 
     try:
         async with database_connect(False) as pool:
