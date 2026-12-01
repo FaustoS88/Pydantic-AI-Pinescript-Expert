@@ -302,7 +302,7 @@ Copy `.env.example` to `.env` and fill in your keys. A variable can also come fr
 | `PINESCRIPT_MAX_TOKENS` | `2000` | Maximum tokens per answer; a `--model` preset uses its own |
 | `PINESCRIPT_THINKING_EFFORT` | `high` | Reasoning effort: `low`, `medium` or `high` |
 | `PINESCRIPT_EMBEDDING_MODEL` | `text-embedding-3-small` | OpenAI embedding model for the chunks and the questions, see below |
-| `PINESCRIPT_RETRIEVAL_CANDIDATES` | `15` | Chunks fetched from the database per search |
+| `PINESCRIPT_RETRIEVAL_CANDIDATES` | `15` | Chunks fetched per search by vector similarity, plus up to the same number of full-text matches |
 | `PINESCRIPT_SIMILARITY_THRESHOLD` | `0.3` | Minimum cosine similarity of a fetched chunk |
 | `PINESCRIPT_HYBRID_ALPHA` | `0.5` | Vector vs BM25 weight in the rank fusion (1.0 = vector only) |
 | `PINESCRIPT_RERANK_TOP_N` | `15` | Chunks given to the agent per search |

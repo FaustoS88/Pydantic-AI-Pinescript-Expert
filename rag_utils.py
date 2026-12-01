@@ -337,14 +337,14 @@ async def hybrid_retrieve(
     mmr_lambda: float = MMR_LAMBDA,
     enable_mmr: bool = True,
 ) -> list[RetrievedDoc]:
-    """Full hybrid retrieval pipeline: vector (cosine > threshold) + BM25 → RRF → MMR.
+    """Full hybrid retrieval pipeline: vector + BM25 candidates (cosine > threshold) → RRF → MMR.
 
     Args:
         pool: asyncpg connection pool.
         openai_client: AsyncOpenAI client for embeddings.
         query: User's search query.
         embedding_model: OpenAI embedding model name.
-        candidates: Number of initial candidates to retrieve.
+        candidates: Candidates taken from each search, vector and full-text.
         alpha: Hybrid search weight (1.0 = vector only, 0.0 = BM25 only).
         threshold: Minimum cosine similarity to keep a result.
         top_n: Final number of results to return.
@@ -361,15 +361,25 @@ async def hybrid_retrieve(
     query_embedding = embedding_resp.data[0].embedding
     embedding_json = pydantic_core.to_json(query_embedding).decode()
 
-    # 2. Hybrid query: vector cosine + BM25 tsvector
+    # 2. Candidates: the closest chunks by vector plus the best full-text matches
     sql = """
+        WITH by_vector AS (
+            SELECT id FROM pinescript_docs
+            ORDER BY 1 - (embedding <=> $1::vector) DESC
+            LIMIT $4
+        ), by_text AS (
+            SELECT id FROM pinescript_docs
+            WHERE search_vector @@ plainto_tsquery('english', $2)
+            ORDER BY ts_rank(search_vector, plainto_tsquery('english', $2)) DESC, id
+            LIMIT $4
+        )
         SELECT url, title, content, embedding,
                1 - (embedding <=> $1::vector) AS vector_score,
                ts_rank(search_vector, plainto_tsquery('english', $2)) AS bm25_score
         FROM pinescript_docs
-        WHERE 1 - (embedding <=> $1::vector) > $3
-        ORDER BY 1 - (embedding <=> $1::vector) DESC
-        LIMIT $4
+        WHERE id IN (SELECT id FROM by_vector UNION SELECT id FROM by_text)
+          AND 1 - (embedding <=> $1::vector) > $3
+        ORDER BY vector_score DESC
     """
     rows = await pool.fetch(sql, embedding_json, query, threshold, candidates)
 

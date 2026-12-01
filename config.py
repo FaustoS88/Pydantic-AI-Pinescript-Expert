@@ -38,7 +38,7 @@ HYBRID_SEARCH_ALPHA = float(os.getenv("PINESCRIPT_HYBRID_ALPHA", "0.5"))
 # Similarity threshold (cosine): discard results below this score
 SIMILARITY_THRESHOLD = float(os.getenv("PINESCRIPT_SIMILARITY_THRESHOLD", "0.3"))
 
-# Candidates from the vector search, before MMR
+# Candidates from each search, vector and full-text, before MMR
 RETRIEVAL_CANDIDATES = int(os.getenv("PINESCRIPT_RETRIEVAL_CANDIDATES", "15"))
 
 # Chunks given to the agent per search, after MMR
