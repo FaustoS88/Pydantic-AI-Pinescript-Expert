@@ -239,7 +239,7 @@ async def run_agent(question: str, preset: str | None = None, message_history=No
     openai = AsyncOpenAI()
 
     try:
-        async with database_connect(False) as pool:
+        async with database_connect() as pool:
             deps = Dependencies(openai=openai, pool=pool)
             model = resolve_model(preset)
 

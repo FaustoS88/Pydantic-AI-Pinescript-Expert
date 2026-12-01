@@ -102,7 +102,7 @@ async def verify_setup():
         return False, 0
 
     try:
-        async with database_connect(False) as pool:
+        async with database_connect() as pool:
             if await validate_schema(pool):
                 doc_count = await pool.fetchval("SELECT COUNT(*) FROM pinescript_docs")
                 return True, doc_count

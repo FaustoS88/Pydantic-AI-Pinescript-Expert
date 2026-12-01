@@ -20,7 +20,7 @@ def test_example_button_gets_an_answer(tmp_path: Path, monkeypatch: pytest.Monke
     shutil.copy(Path(__file__).resolve().parent.parent / "streamlit_ui.py", tmp_path)
 
     @asynccontextmanager
-    async def database_connect(create_db: bool = False):
+    async def database_connect():
         yield MagicMock(fetchval=AsyncMock(return_value=1))
 
     answer = SimpleNamespace(output=SimpleNamespace(response="Use ta.rsi().", snippets_used=1))

@@ -11,7 +11,7 @@ async def check_database():
     from db import database_connect, validate_schema
 
     try:
-        async with database_connect(False) as pool:
+        async with database_connect() as pool:
             is_valid = await validate_schema(pool)
             if is_valid:
                 print("Database schema is valid")

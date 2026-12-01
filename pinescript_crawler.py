@@ -367,7 +367,7 @@ async def run_crawl(clear: bool = False, contextual: bool = False, browser: bool
             sys.exit(1)
 
         # Step 2: crawl + process + store
-        async with database_connect(True) as pool:
+        async with database_connect() as pool:
             await create_schema(pool)
             await run_migration(pool)
 

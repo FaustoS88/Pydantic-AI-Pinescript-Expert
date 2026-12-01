@@ -21,7 +21,7 @@ def _fake_pool(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     )
 
     @asynccontextmanager
-    async def database_connect(create_db: bool = False):
+    async def database_connect():
         yield pool
 
     monkeypatch.setattr(db, "database_connect", database_connect)

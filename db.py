@@ -91,7 +91,7 @@ ALTER TABLE pinescript_docs ADD COLUMN IF NOT EXISTS contextual_prefix TEXT;
 
 
 @asynccontextmanager
-async def database_connect(create_db: bool = False) -> AsyncGenerator[asyncpg.Pool, None]:
+async def database_connect() -> AsyncGenerator[asyncpg.Pool, None]:
     """Connect to the pgvector database."""
     db_url = os.getenv("DATABASE_URL", DEFAULT_DATABASE_URL)
     logger.info("Connecting to database")

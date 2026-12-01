@@ -27,7 +27,7 @@ def _setup_clear_crawl(monkeypatch: pytest.MonkeyPatch, fetch: AsyncMock, embed:
     execute = AsyncMock()
 
     @asynccontextmanager
-    async def database_connect(create_db: bool = False):
+    async def database_connect():
         yield MagicMock(execute=execute, fetchval=AsyncMock(return_value=0))
 
     monkeypatch.setenv("OPENAI_API_KEY", "sk-openai-test")
