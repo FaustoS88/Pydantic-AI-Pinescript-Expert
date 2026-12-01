@@ -30,26 +30,12 @@ from typing import Any
 import asyncpg
 import httpx
 import pydantic_core
-from dotenv import load_dotenv
 from openai import AsyncOpenAI
 
-# ---------------------------------------------------------------------------
-# Boot
-# ---------------------------------------------------------------------------
-load_dotenv()  # variables exported in the shell take precedence over .env
+# Make the project root importable when run as `python tests/ragas_eval.py`
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-)
-logger = logging.getLogger("ragas_eval")
-
-# Resolve project root so we can import config regardless of cwd
-SCRIPT_DIR = Path(__file__).parent
-PROJECT_ROOT = SCRIPT_DIR.parent
-sys.path.insert(0, str(PROJECT_ROOT))
-
-from config import (  # noqa: E402
+from config import (
     DEFAULT_DATABASE_URL,
     EMBEDDING_MODEL,
     HYBRID_SEARCH_ALPHA,
@@ -62,8 +48,16 @@ from config import (  # noqa: E402
     VECTOR_SEARCH_LIMIT,
     configured_key,
 )
-from rag_utils import hybrid_retrieve  # noqa: E402
+from rag_utils import hybrid_retrieve
 
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+logger = logging.getLogger("ragas_eval")
+
+SCRIPT_DIR = Path(__file__).parent
+PROJECT_ROOT = SCRIPT_DIR.parent
 TESTSET_PATH = SCRIPT_DIR / "ragas_testset.json"
 RESULTS_DIR = PROJECT_ROOT / "results"
 
