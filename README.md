@@ -250,8 +250,10 @@ python tests/ragas_eval.py --retrieval baseline --output results/baseline_YYYYMM
 
 ### Running the Contextual Re-Crawl (Tier 2 activation)
 
+Both commands fetch over plain HTTP; add `--browser` to render the pages through Crawl4AI.
+
 ```bash
-# Standard crawl (code-aware split, no LLM prefix)
+# Standard crawl (no LLM prefix)
 python pinescript_crawler.py --clear
 
 # Contextual re-crawl (LLM prefix per chunk — ~$8, ~2h for 4,910 chunks)
