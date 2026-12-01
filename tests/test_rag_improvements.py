@@ -36,6 +36,7 @@ def _doc(
     content: str = "test content",
     vector_score: float = 0.8,
     bm25_score: float = 0.5,
+    rrf_score: float = 0.0,
     embedding: list[float] | None = None,
 ) -> RetrievedDoc:
     return RetrievedDoc(
@@ -44,6 +45,7 @@ def _doc(
         content=content,
         vector_score=vector_score,
         bm25_score=bm25_score,
+        rrf_score=rrf_score,
         embedding=embedding or [],
     )
 
@@ -208,26 +210,23 @@ class TestMMRDeduplication:
 
         Uses small, controlled vectors for deterministic behavior.
         dup1 and dup2 point in nearly the same direction.
-        diverse points in a different direction but still has decent query relevance.
+        diverse points in a different direction and has a lower fused score.
         """
         # 10-dim vectors for simplicity
         base = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
         similar = [0.99, 0.01, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-        # diverse: decent relevance to query (~0.7 cosine) but different direction
         diverse = [0.7, 0.7, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 
         return [
-            _doc(url="dup1", vector_score=0.9, embedding=base),
-            _doc(url="dup2", vector_score=0.88, embedding=similar),
-            _doc(url="diverse", vector_score=0.7, embedding=diverse),
+            _doc(url="dup1", rrf_score=0.9, embedding=base),
+            _doc(url="dup2", rrf_score=0.88, embedding=similar),
+            _doc(url="diverse", rrf_score=0.7, embedding=diverse),
         ]
 
     def test_mmr_promotes_diversity(self):
         docs = self._make_docs_with_embeddings()
-        # Query is between dup and diverse directions — breaks symmetry
-        query_emb = [0.8, 0.6, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 
-        result = mmr_select(query_emb, docs, top_n=2, lambda_param=0.5)
+        result = mmr_select(docs, top_n=2, lambda_param=0.5)
         urls = [d.url for d in result]
         # dup1 is most relevant, but for 2nd pick, diverse has lower
         # similarity to already-selected dup1 → MMR prefers it over dup2
@@ -236,33 +235,28 @@ class TestMMRDeduplication:
 
     def test_lambda_1_pure_relevance(self):
         docs = self._make_docs_with_embeddings()
-        query_emb = docs[0].embedding
+        docs[2].rrf_score = 1.0  # diverse now has the best fused score
 
-        result = mmr_select(query_emb, docs, top_n=2, lambda_param=1.0)
-        # With pure relevance, should pick top-2 by cosine to query
-        assert result[0].url == "dup1"
+        result = mmr_select(docs, top_n=2, lambda_param=1.0)
+        # With pure relevance, the picks follow the fused score
+        assert [d.url for d in result] == ["diverse", "dup1"]
 
     def test_empty_docs(self):
-        assert mmr_select([0.1] * 10, []) == []
-
-    def test_empty_query_embedding(self):
-        docs = [_doc(embedding=[0.1] * 10)]
-        result = mmr_select([], docs, top_n=1)
-        assert len(result) <= 1
+        assert mmr_select([]) == []
 
     def test_docs_without_embeddings_appended(self):
         docs = [
             _doc(url="with_emb", embedding=[0.1] * 10, vector_score=0.9),
             _doc(url="no_emb", embedding=[], vector_score=0.5),
         ]
-        result = mmr_select([0.1] * 10, docs, top_n=2)
+        result = mmr_select(docs, top_n=2)
         urls = [d.url for d in result]
         assert "with_emb" in urls
         assert "no_emb" in urls
 
     def test_top_n_respected(self):
         docs = self._make_docs_with_embeddings()
-        result = mmr_select(docs[0].embedding, docs, top_n=1)
+        result = mmr_select(docs, top_n=1)
         assert len(result) == 1
 
 
@@ -415,6 +409,50 @@ class TestHybridRetrievePipeline:
         # full-text matches are selected as candidates, not only scored
         sql = pool_mock.fetch.call_args[0][0]
         assert "WHERE search_vector @@ plainto_tsquery('english', $2)" in sql
+
+    @pytest.mark.asyncio
+    async def test_a_chunk_found_only_by_full_text_reaches_the_results(self):
+        embedding_obj = MagicMock()
+        embedding_obj.data = [MagicMock(embedding=[1.0, 0.0])]
+        openai_mock = AsyncMock()
+        openai_mock.embeddings.create = AsyncMock(return_value=embedding_obj)
+
+        # 15 near-identical chunks close to the question, and one far from it
+        # that only the full-text search ranks
+        rows = [
+            {
+                "url": f"vector{i}",
+                "title": "Plots",
+                "content": "plot()",
+                "embedding": str([1.0, 0.01 * i]),
+                "vector_score": 0.99 - 0.01 * i,
+                "bm25_score": 0.0,
+            }
+            for i in range(15)
+        ]
+        rows.append(
+            {
+                "url": "vwap",
+                "title": "ta.vwap()",
+                "content": "ta.vwap(source)",
+                "embedding": str([0.4, 0.9]),
+                "vector_score": 0.41,
+                "bm25_score": 0.5,
+            }
+        )
+        pool_mock = AsyncMock()
+        pool_mock.fetch = AsyncMock(return_value=rows)
+
+        docs = await hybrid_retrieve(
+            pool=pool_mock,
+            openai_client=openai_mock,
+            query="ta.vwap",
+            alpha=0.5,
+            top_n=15,
+            mmr_lambda=0.7,
+        )
+
+        assert "vwap" in [d.url for d in docs]
 
 
 # ---------------------------------------------------------------------------

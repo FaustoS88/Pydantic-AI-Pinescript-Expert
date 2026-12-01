@@ -250,27 +250,23 @@ def _cosine_sim(a: Sequence[float], b: Sequence[float]) -> float:
 
 
 def mmr_select(
-    query_embedding: list[float],
     docs: list[RetrievedDoc],
     top_n: int = RERANK_TOP_N,
     lambda_param: float = MMR_LAMBDA,
 ) -> list[RetrievedDoc]:
     """Select documents using Maximal Marginal Relevance for diversity.
 
-    MMR score = lambda * sim(query, doc) - (1 - lambda) * max(sim(doc, selected))
+    MMR score = lambda * relevance(doc) - (1 - lambda) * max(sim(doc, selected)),
+    where relevance is the doc's RRF score divided by the highest one.
 
     Args:
-        query_embedding: The query embedding vector.
-        docs: Candidate documents with embeddings.
+        docs: Candidate documents with embeddings and RRF scores.
         top_n: Number of documents to select.
         lambda_param: Trade-off between relevance (1.0) and diversity (0.0).
 
     Returns:
         Selected documents maximizing both relevance and diversity.
     """
-    if not docs or not query_embedding:
-        return docs[:top_n] if docs else []
-
     # Filter docs that have embeddings
     docs_with_emb = [d for d in docs if d.embedding]
     docs_without_emb = [d for d in docs if not d.embedding]
@@ -278,8 +274,9 @@ def mmr_select(
     if not docs_with_emb:
         return docs[:top_n]
 
-    # Compute relevance scores (query ↔ doc)
-    relevance = [_cosine_sim(query_embedding, d.embedding) for d in docs_with_emb]
+    # RRF score scaled so the best candidate is 1, the highest a similarity can be
+    top_score = max(d.rrf_score for d in docs_with_emb) or 1.0
+    relevance = [d.rrf_score / top_score for d in docs_with_emb]
 
     selected: list[int] = []
     remaining = list(range(len(docs_with_emb)))
@@ -408,12 +405,7 @@ async def hybrid_retrieve(
     docs = reciprocal_rank_fusion(docs, alpha=alpha)
 
     # 5. MMR deduplication
-    if enable_mmr and query_embedding:
-        docs = mmr_select(query_embedding, docs, top_n=top_n, lambda_param=mmr_lambda)
-    else:
-        docs = docs[:top_n]
-
-    return docs
+    return mmr_select(docs, top_n=top_n, lambda_param=mmr_lambda) if enable_mmr else docs[:top_n]
 
 
 # ---------------------------------------------------------------------------
