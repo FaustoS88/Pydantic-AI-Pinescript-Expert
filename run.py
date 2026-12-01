@@ -30,8 +30,7 @@ def print_usage():
 
 async def check_database():
     """Check the database setup"""
-    from agent import database_connect
-    from db_schema import validate_schema
+    from db import database_connect, validate_schema
 
     try:
         async with database_connect(False) as pool:
@@ -50,7 +49,7 @@ async def check_database():
                     )
             else:
                 print(
-                    "Database schema is not valid. Run 'python init_db.py' to set up the database."
+                    "Database schema is not valid. Run 'python db.py init' to set up the database."
                 )
     except Exception as e:
         print(f"Error checking database: {e}")

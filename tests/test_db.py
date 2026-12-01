@@ -1,17 +1,31 @@
-"""Tests for the database connection logs — asyncpg is mocked."""
+"""Tests for db.py — asyncpg and the pool are mocked."""
 
 from __future__ import annotations
 
 import logging
-from unittest.mock import AsyncMock
+from contextlib import asynccontextmanager
+from unittest.mock import AsyncMock, MagicMock
 
 import asyncpg
 import pytest
 
-import init_db
-from agent import database_connect
+import db
 
 DATABASE_URL = "postgresql://postgres:s3cret-pw@db.example:5432/postgres"
+
+
+def _fake_pool(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    """Replace the connection with a fake pool: COUNT(*) gives 3, fetch gives no rows."""
+    pool = MagicMock(
+        fetchval=AsyncMock(return_value=3), fetch=AsyncMock(return_value=[]), execute=AsyncMock()
+    )
+
+    @asynccontextmanager
+    async def database_connect(create_db: bool = False):
+        yield pool
+
+    monkeypatch.setattr(db, "database_connect", database_connect)
+    return pool
 
 
 class TestPasswordNotLogged:
@@ -22,18 +36,26 @@ class TestPasswordNotLogged:
         monkeypatch.setattr(asyncpg, "create_pool", AsyncMock(return_value=AsyncMock()))
 
         with caplog.at_level(logging.INFO):
-            async with database_connect():
+            async with db.database_connect():
                 pass
         assert "Connecting to database" in caplog.text
         assert "s3cret-pw" not in caplog.text
 
-    async def test_init_db(
-        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        monkeypatch.setenv("DATABASE_URL", DATABASE_URL)
-        monkeypatch.setattr(asyncpg, "connect", AsyncMock(side_effect=OSError("refused")))
 
-        with caplog.at_level(logging.INFO):
-            await init_db.init_database()
-        assert "Connecting to database" in caplog.text
-        assert "s3cret-pw" not in caplog.text
+class TestCommandLine:
+    async def test_list_passes_the_limit(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        pool = _fake_pool(monkeypatch)
+
+        await db.main(["list", "3"])
+        assert pool.fetch.await_args.args[1:] == (3,)
+
+    @pytest.mark.parametrize(("answer", "deleted"), [("DELETE", True), ("no", False)])
+    async def test_clear_deletes_only_after_typing_delete(
+        self, monkeypatch: pytest.MonkeyPatch, answer: str, deleted: bool
+    ) -> None:
+        pool = _fake_pool(monkeypatch)
+        monkeypatch.setattr(db, "validate_schema", AsyncMock(return_value=True))
+        monkeypatch.setattr("builtins.input", lambda prompt: answer)
+
+        await db.main(["clear"])
+        assert any("DELETE" in c.args[0] for c in pool.execute.await_args_list) is deleted

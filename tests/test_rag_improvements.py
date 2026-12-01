@@ -447,19 +447,19 @@ class TestHybridRetrievePipeline:
 
 class TestDBSchema:
     def test_schema_has_search_vector(self):
-        from db_schema import DB_SCHEMA
+        from db import DB_SCHEMA
 
         assert "search_vector" in DB_SCHEMA
         assert "tsvector" in DB_SCHEMA
 
     def test_schema_uses_cosine_ops(self):
-        from db_schema import DB_SCHEMA
+        from db import DB_SCHEMA
 
         assert "vector_cosine_ops" in DB_SCHEMA
         assert "vector_l2_ops" not in DB_SCHEMA
 
     def test_migration_sql_exists(self):
-        from db_schema import DB_MIGRATION
+        from db import DB_MIGRATION
 
         assert "search_vector" in DB_MIGRATION
         assert "to_tsvector" in DB_MIGRATION

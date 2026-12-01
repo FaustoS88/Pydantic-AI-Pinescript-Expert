@@ -12,7 +12,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 import agent
-import db_schema
+import db
 
 
 def test_example_button_gets_an_answer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -25,10 +25,10 @@ def test_example_button_gets_an_answer(tmp_path: Path, monkeypatch: pytest.Monke
 
     answer = SimpleNamespace(output=SimpleNamespace(response="Use ta.rsi().", snippets_used=1))
     run = AsyncMock(return_value=answer)
-    monkeypatch.setattr(agent, "database_connect", database_connect)
+    monkeypatch.setattr(db, "database_connect", database_connect)
     monkeypatch.setattr(agent, "pinescript_agent", SimpleNamespace(run=run))
     monkeypatch.setattr(agent, "resolve_model", lambda: None)
-    monkeypatch.setattr(db_schema, "validate_schema", AsyncMock(return_value=True))
+    monkeypatch.setattr(db, "validate_schema", AsyncMock(return_value=True))
 
     app = AppTest.from_file(str(tmp_path / "streamlit_ui.py")).run()
     next(b for b in app.sidebar.button if "RSI" in b.label).click().run()

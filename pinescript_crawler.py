@@ -33,7 +33,6 @@ import pydantic_core
 from bs4 import BeautifulSoup
 from openai import AsyncOpenAI
 
-from agent import database_connect
 from config import (
     CHUNK_OVERLAP,
     CHUNK_SIZE,
@@ -43,7 +42,7 @@ from config import (
     OPENROUTER_BASE_URL,
     configured_key,
 )
-from db_schema import create_schema, run_migration
+from db import create_schema, database_connect, run_migration
 from rag_utils import (
     code_aware_split,
     detect_content_type,

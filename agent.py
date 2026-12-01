@@ -5,9 +5,6 @@ Architecture:
   - pinescript_rag  : Capability bundling the retrieve tool + expert instructions
   - Thinking        : Built-in capability for extended reasoning
   - Agent           : Thin shell composing the capabilities above
-
-The RAG pipeline (rag_utils.py), database schema (db_schema.py), and
-configuration (config.py) are unchanged from v1.
 """
 
 from __future__ import annotations
@@ -16,8 +13,6 @@ import asyncio
 import logging
 import os
 import sys
-from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
 import asyncpg
@@ -30,7 +25,6 @@ from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
 
 from config import (
-    DEFAULT_DATABASE_URL,
     DEFAULT_MODEL,
     EMBEDDING_MODEL,
     HYBRID_SEARCH_ALPHA,
@@ -47,6 +41,7 @@ from config import (
     configured_key,
     get_preset,
 )
+from db import database_connect
 from rag_utils import hybrid_retrieve
 
 load_dotenv()
@@ -213,29 +208,6 @@ pinescript_agent = Agent(
         "max_tokens": LLM_MAX_TOKENS,  # 2000
     },
 )
-
-
-# ---------------------------------------------------------------------------
-# Database helper (unchanged)
-# ---------------------------------------------------------------------------
-
-
-@asynccontextmanager
-async def database_connect(create_db: bool = False) -> AsyncGenerator[asyncpg.Pool, None]:
-    """Connect to the pgvector database."""
-    db_url = os.getenv("DATABASE_URL", DEFAULT_DATABASE_URL)
-    logger.info("Connecting to database")
-    try:
-        pool = await asyncpg.create_pool(db_url)
-        logger.info("Database connection established")
-        try:
-            yield pool
-        finally:
-            await pool.close()
-            logger.info("Database connection closed")
-    except Exception as e:
-        logger.error("Error connecting to database: %s", e)
-        raise
 
 
 # ---------------------------------------------------------------------------
