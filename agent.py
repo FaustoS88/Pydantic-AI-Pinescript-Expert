@@ -49,7 +49,7 @@ from config import (
 )
 from rag_utils import hybrid_retrieve
 
-load_dotenv(override=True)
+load_dotenv()
 
 logging.basicConfig(
     level=logging.INFO,

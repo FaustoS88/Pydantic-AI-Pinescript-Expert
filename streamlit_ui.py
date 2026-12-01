@@ -25,7 +25,7 @@ from agent import Dependencies, database_connect, pinescript_agent, resolve_mode
 from config import configured_key  # noqa: E402
 from db_schema import validate_schema  # noqa: E402
 
-load_dotenv(override=True)
+load_dotenv()
 
 HISTORY_FILE = os.path.join(current_dir, "chat_history.pkl")
 

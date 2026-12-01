@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import os
 import shutil
 import subprocess
@@ -110,3 +111,16 @@ class TestDotenv:
             text=True,
         )
         assert result.stdout.strip() == "0.9", result.stderr
+
+    def test_shell_variables_beat_dotenv(self) -> None:
+        # conftest.py switches load_dotenv off, so the calls are checked in the source
+        root = Path(__file__).resolve().parent.parent
+        overrides = [
+            f"{path.relative_to(root)}:{node.lineno}"
+            for path in [*root.glob("*.py"), *root.glob("tests/*.py")]
+            for node in ast.walk(ast.parse(path.read_text()))
+            if isinstance(node, ast.Call)
+            and getattr(node.func, "id", None) == "load_dotenv"
+            and any(k.arg == "override" and getattr(k.value, "value", None) for k in node.keywords)
+        ]
+        assert overrides == []

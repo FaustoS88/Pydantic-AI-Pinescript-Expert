@@ -30,7 +30,7 @@ from bs4 import BeautifulSoup
 from dotenv import load_dotenv
 from openai import AsyncOpenAI
 
-load_dotenv(override=True)
+load_dotenv()
 
 # Import from existing project modules
 from agent import database_connect  # noqa: E402
