@@ -97,15 +97,15 @@ async def database_connect(create_db: bool = False) -> AsyncGenerator[asyncpg.Po
     logger.info("Connecting to database")
     try:
         pool = await asyncpg.create_pool(db_url)
-        logger.info("Database connection established")
-        try:
-            yield pool
-        finally:
-            await pool.close()
-            logger.info("Database connection closed")
     except Exception as e:
         logger.error("Error connecting to database: %s", e)
         raise
+    logger.info("Database connection established")
+    try:
+        yield pool
+    finally:
+        await pool.close()
+        logger.info("Database connection closed")
 
 
 # Function to validate the schema (can be called to ensure DB is ready)

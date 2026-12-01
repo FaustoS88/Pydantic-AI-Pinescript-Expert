@@ -42,6 +42,30 @@ class TestPasswordNotLogged:
         assert "s3cret-pw" not in caplog.text
 
 
+class TestConnectionErrors:
+    async def test_an_error_inside_the_block_is_not_a_connection_error(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        pool = AsyncMock()
+        monkeypatch.setattr(asyncpg, "create_pool", AsyncMock(return_value=pool))
+
+        with pytest.raises(RuntimeError, match="model failed"):
+            async with db.database_connect():
+                raise RuntimeError("model failed")
+        assert "Error connecting to database" not in caplog.text
+        pool.close.assert_awaited_once()
+
+    async def test_a_failed_connection_is_logged(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        monkeypatch.setattr(asyncpg, "create_pool", AsyncMock(side_effect=OSError("refused")))
+
+        with pytest.raises(OSError, match="refused"):
+            async with db.database_connect():
+                pass
+        assert "Error connecting to database: refused" in caplog.text
+
+
 class TestCommandLine:
     async def test_list_passes_the_limit(self, monkeypatch: pytest.MonkeyPatch) -> None:
         pool = _fake_pool(monkeypatch)
