@@ -255,9 +255,8 @@ async def process_and_store(
                     # Enriched content used for embedding: context marker + chunk
                     embed_content = f"[Context: {prefix}]\n\n{raw_chunk}"
                 except Exception as exc:
-                    logger.warning("Contextual prefix failed for %s: %s", url, exc)
-                    # Fall back to header-enriched content
-                    embed_content = section["content"]
+                    logger.warning("Contextual prefix failed for %s, chunk skipped: %s", url, exc)
+                    continue
 
         embedding_text = f"title: {section['title']}\n\ncontent: {embed_content}"
         embedding = await generate_embedding(openai_client, embedding_text, sem)
@@ -317,7 +316,10 @@ async def run_recrawl() -> None:
     # Contextual prefix client — uses OpenRouter for cheaper LLM access
     contextual_client: AsyncOpenAI | None = None
     if _CONTEXTUAL_MODE:
-        openrouter_key = configured_key("OPENROUTER_API_KEY") or openai_api_key
+        openrouter_key = configured_key("OPENROUTER_API_KEY")
+        if not openrouter_key:
+            logger.error("--contextual needs OPENROUTER_API_KEY")
+            sys.exit(1)
         contextual_client = AsyncOpenAI(
             api_key=openrouter_key,
             base_url=OPENROUTER_BASE_URL,
