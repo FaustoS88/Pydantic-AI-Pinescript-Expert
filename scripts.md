@@ -34,22 +34,14 @@ This document provides a comprehensive overview of all the scripts in the PineSc
 ## User Interface Scripts
 
 ### 4. `run.py`
-**Purpose**: Main entry point that provides multiple command options.
+**Purpose**: Command-line entry point.
 **Features**:
-- `interactive`: Launches interactive shell
-- `query`: Processes a single query
+- `interactive`: Chat in the terminal; each answer sees the earlier turns, `clear` forgets them
+- `query`: Answers a single question
 - `check`: Verifies database setup
-**Usage**: The recommended way to interact with the agent.
+**Usage**: `python run.py -h`; `query` and `interactive` take `--model`.
 
-### 5. `interactive.py`
-**Purpose**: Provides an interactive command-line interface.
-**Features**:
-- Command-line conversation with the agent
-- History management
-- Example queries
-**Usage**: Run directly or through `run.py interactive`.
-
-### 6. `streamlit_ui.py`
+### 5. `streamlit_ui.py`
 **Purpose**: Streamlit UI with persistent conversation history.
 **Features**:
 - Saves chat history to disk
@@ -62,7 +54,7 @@ This document provides a comprehensive overview of all the scripts in the PineSc
 
 ## Debugging and Testing Scripts
 
-### 7. `api_debug.py`
+### 6. `api_debug.py`
 **Purpose**: Debugging tool for API connections.
 **Features**:
 - Tests OpenAI API connection

@@ -95,7 +95,7 @@ docker run --name pinescript-pgvector \
    Or, for CLI interface:
 
    ```bash
-   python interactive.py
+   python run.py interactive
    ```
 
 ## Usage Examples
@@ -113,23 +113,16 @@ streamlit run streamlit_ui.py
 Launch an interactive shell for conversational access to the agent:
 
 ```bash
-python interactive.py
+python run.py interactive
 ```
 
 Example session:
 ```
-=================================================================
- Pine Script Expert Agent - Interactive Shell 
-=================================================================
-Ask any question about Pine Script v6 or type 'exit' to quit.
-Type 'clear' to clear the conversation history.
-=================================================================
+Ask any question about Pine Script v6.
+Type 'clear' to forget the conversation, 'exit' to quit.
 
 > How do I create a simple moving average crossover strategy?
 
-Processing your question...
-
-================================================================================
 To create a simple moving average crossover strategy in Pine Script v6, you'll need to:
 
 1. Set up your indicator or strategy
@@ -183,7 +176,6 @@ You can customize this by changing:
 - Length parameters
 - Adding additional conditions
 - Adding stop-loss and take-profit levels
-================================================================================
 
 > 
 ```
@@ -268,8 +260,7 @@ python pinescript_crawler.py --contextual --clear
 - **`pinescript_crawler.py`**: Documentation crawler and vector database population
 - **`db.py`**: Database schema and connection, plus the commands to set up, inspect and clear it (`python db.py -h`)
 - **`streamlit_ui.py`**: Web-based user interface with persistent chat history
-- **`interactive.py`**: Command-line interface
-- **`run.py`**: Convenience runner for various operation modes
+- **`run.py`**: Command-line interface for a single query, an interactive shell, or a database check
 
 ## Advanced Configuration
 

@@ -10,7 +10,7 @@ import os
 
 from dotenv import load_dotenv
 
-# Load .env here: agent, interactive and streamlit_ui import config before their own load_dotenv()
+# Load .env here: agent and streamlit_ui import config before their own load_dotenv()
 load_dotenv()
 
 # ---------------------------------------------------------------------------
