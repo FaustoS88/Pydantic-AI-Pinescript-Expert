@@ -5,21 +5,21 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-A Retrieval-Augmented Generation (RAG) AI Agent built with Pydantic AI that serves as an expert on Pine Script v6, TradingView's programming language for custom indicators and strategies. This agent leverages vector search technology and large language models to provide accurate, context-aware answers and generate working code examples.
+A [Pydantic AI](https://ai.pydantic.dev/) agent that answers questions about Pine Script v6, TradingView's language for indicators and strategies, and writes Pine Script code. It looks up the official documentation, indexed in PostgreSQL with pgvector, through a retrieval tool (RAG).
+
+<table>
+  <tr>
+    <td><img src="assets/asset1.png" alt="Streamlit chat: a question about an EMA and Bollinger Bands strategy and the Pine Script v6 answer" width="400"></td>
+    <td><img src="assets/asset2.png" alt="Streamlit chat with the status sidebar and example queries, answering a question on RSI" width="400"></td>
+  </tr>
+</table>
 
 ## Features
 
-- **Comprehensive Pine Script Knowledge**: Access the entire Pine Script v6 documentation through natural language queries
-- **Code Generation**: Creates custom indicators and strategies based on user requirements
-- **Interactive Interfaces**: Multiple ways to interact with the expert:
-  - Web-based UI built with Streamlit
-  - Interactive command-line interface
-  - Single query execution for scripting
-- **Multi-Provider Support**: Use either OpenAI or OpenRouter models as the LLM backend
-- **Vector Search**: Utilizes pgvector for efficient semantic retrieval of relevant documentation
-- **Full Documentation Processing**: Custom crawler that processes and analyzes TradingView's Pine Script documentation
-- **Persistent Chat History**: Remember conversation context in the Streamlit UI
-- **Extensive API**: Integrate with other systems using the Pydantic AI based architecture
+- Answers and Pine Script code grounded in the v6 documentation, found by hybrid search: vector and full-text results merged by rank fusion, then picked by MMR to leave out near-duplicates
+- Three interfaces: a Streamlit web UI that keeps the chat history between sessions, an interactive shell, and single queries from the command line
+- OpenAI by default, or any OpenRouter model, with presets for common choices
+- Answers evaluated on recent Pine Script features, with and without the documents, and with RAGAS (results below)
 
 ## Evaluation
 
@@ -58,15 +58,6 @@ Measured on the same day and index, one run per row, with `gpt-6-luna` as answer
 - **Faithfulness** is the share of the statements in an answer that the retrieved chunks support. The judge also counts the choices of a script, such as a length or a plot color, and no document states those: with hybrid search the command prints 0.67 for the conceptual questions and 0.30 for code generation. Faithfulness does not measure whether the code is right, and on it the two rows are too close to rank.
 
 In both tables each answer is one direct call to the model, with the agent's instructions and, in all but the column without documents, the retrieved chunks in the message. [`tests/README.md`](tests/README.md) has the steps to rerun them.
-
-## Screenshots
-
-<table>
-  <tr>
-    <td><img src="https://raw.githubusercontent.com/FaustoS88/Pydantic-AI-Pinescript-Expert/main/assets/asset1.png" alt="Asset 1" width="400"></td>
-    <td><img src="https://raw.githubusercontent.com/FaustoS88/Pydantic-AI-Pinescript-Expert/main/assets/asset2.png" alt="Asset 2" width="400"></td>
-  </tr>
-</table>
 
 ## Prerequisites
 
