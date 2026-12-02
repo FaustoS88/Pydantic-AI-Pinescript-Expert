@@ -218,6 +218,8 @@ code generation, complex multi-concept).
 | **Tier 1** (hybrid search, MMR, recursive chunking) | 0.774 | — | -0.6% |
 | **Tier 2** (+ Anthropic Contextual Retrieval) | **0.833** | **0.919** | **+6.9%** |
 
+The table was measured with `gpt-4.1-mini` as answer model and judge. New runs use `gpt-6-luna` for both, with the agent's instructions except the line about the `retrieve` tool, so their scores are not comparable with these.
+
 **Code generation improved from 0.51 → 0.64 (+21%)** with Tier 2. Context Relevance 0.919 means
 the retriever finds the right chunks 92% of the time — the remaining gap is a content problem
 (docs lack complete strategy templates), not a retrieval problem.
@@ -248,7 +250,7 @@ Both commands fetch over plain HTTP; add `--browser` to render the pages through
 # Standard crawl (no LLM prefix, about 3 minutes)
 python pinescript_crawler.py --clear
 
-# Contextual re-crawl (LLM prefix per chunk, up to 5 in parallel — ~$8 for 4,910 chunks)
+# Contextual re-crawl (one LLM call per chunk, up to 5 in parallel)
 python pinescript_crawler.py --contextual --clear
 ```
 
@@ -268,20 +270,24 @@ python pinescript_crawler.py --contextual --clear
 
 Switch between LLM providers using the `--model` flag. Presets are defined in `config.py`:
 
-| Preset    | Model                           | Temperature | Max Tokens |
-|-----------|---------------------------------|-------------|------------|
-| `default` | `openai/gpt-4.1-mini`           | 0.2         | 2000       |
-| `codex`   | `openai/gpt-5.3-codex`          | 0.1         | 4096       |
-| `opus`    | `anthropic/claude-opus-4-6`     | 0.2         | 4096       |
-| `flash`   | `google/gemini-3-flash-preview` | 0.3         | 2000       |
+| Preset    | Model                       |
+|-----------|-----------------------------|
+| `default` | `openai/gpt-6-luna`         |
+| `sol`     | `openai/gpt-6.2-sol`        |
+| `opus`    | `anthropic/claude-opus-5.5` |
+| `flash`   | `google/gemini-3.8-flash`   |
+
+Since December 2026 the answers default to `gpt-6-luna`, with and without OpenRouter. OpenAI shuts down the snapshots of the earlier defaults, `gpt-4.1-mini-2025-04-14` and `gpt-4o-mini-2024-07-18`, on 14 January 2027.
+
+Models that reason run with effort `low`, and each model request has up to 4,000 output tokens, reasoning included. `PINESCRIPT_THINKING_EFFORT` and `PINESCRIPT_MAX_TOKENS` change them.
 
 ```bash
 # Use a preset
-python run.py query "How to use request.security?" --model codex
+python run.py query "How to use request.security?" --model sol
 python run.py interactive --model opus
 
 # Or pass any OpenRouter model ID directly
-python run.py query "Explain ta.sma()" --model "anthropic/claude-sonnet-4.6"
+python run.py query "Explain ta.sma()" --model "anthropic/claude-sonnet-5.5"
 ```
 
 All presets route through [OpenRouter](https://openrouter.ai/) — add your API key to `.env` as `OPENROUTER_API_KEY`. Without it, the agent falls back to the default OpenAI model.
@@ -295,12 +301,12 @@ Copy `.env.example` to `.env` and fill in your keys. A variable can also come fr
 | `OPENAI_API_KEY` | none, required | Embeddings, and the answers when `OPENROUTER_API_KEY` is not set |
 | `OPENROUTER_API_KEY` | not set | Sends the answers through OpenRouter; `--model` presets and `--contextual` need it |
 | `DATABASE_URL` | `postgresql://postgres:postgres@localhost:54322/postgres` | pgvector database |
-| `PINESCRIPT_MODEL` | `openai:gpt-4o-mini` | Answer model without `OPENROUTER_API_KEY` |
-| `OPENROUTER_MODEL` | `openai/gpt-4.1-mini` | Answer model with `OPENROUTER_API_KEY` and no `--model` |
+| `PINESCRIPT_MODEL` | `openai:gpt-6-luna` | Answer model without `OPENROUTER_API_KEY` |
+| `OPENROUTER_MODEL` | `openai/gpt-6-luna` | Answer model with `OPENROUTER_API_KEY` and no `--model` |
 | `OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` | OpenRouter endpoint |
-| `PINESCRIPT_TEMPERATURE` | `0.2` | Answer temperature; a `--model` preset uses its own |
-| `PINESCRIPT_MAX_TOKENS` | `2000` | Maximum tokens per answer; a `--model` preset uses its own |
-| `PINESCRIPT_THINKING_EFFORT` | `high` | Reasoning effort: `low`, `medium` or `high` |
+| `PINESCRIPT_TEMPERATURE` | not set | Answer temperature, for models that take one |
+| `PINESCRIPT_MAX_TOKENS` | `4000` | Maximum output tokens per model request, reasoning included |
+| `PINESCRIPT_THINKING_EFFORT` | `low` | Reasoning effort: `low`, `medium` or `high` |
 | `PINESCRIPT_EMBEDDING_MODEL` | `text-embedding-3-small` | OpenAI embedding model for the chunks and the questions, see below |
 | `PINESCRIPT_RETRIEVAL_CANDIDATES` | `15` | Chunks fetched per search by vector similarity, plus up to the same number of full-text matches |
 | `PINESCRIPT_SIMILARITY_THRESHOLD` | `0.3` | Minimum cosine similarity of a fetched chunk |
@@ -309,7 +315,7 @@ Copy `.env.example` to `.env` and fill in your keys. A variable can also come fr
 | `PINESCRIPT_MMR_LAMBDA` | `0.7` | Relevance vs diversity when picking them (1.0 = relevance only) |
 | `PINESCRIPT_CHUNK_SIZE` | `1000` | Chunk size in characters when crawling |
 | `PINESCRIPT_CHUNK_OVERLAP` | `100` | Characters shared by neighbouring chunks when crawling |
-| `PINESCRIPT_CONTEXTUAL_MODEL` | `openai/gpt-4.1-mini` | OpenRouter model that writes each chunk's context with `--contextual` |
+| `PINESCRIPT_CONTEXTUAL_MODEL` | `openai/gpt-6-luna` | OpenRouter model that writes each chunk's context with `--contextual`, reasoning off |
 | `PINESCRIPT_MAX_PAGE_CONTEXT_CHARS` | `8000` | Page characters sent with each chunk with `--contextual` |
 | `PINESCRIPT_VECTOR_SEARCH_LIMIT` | `8` | Results of `tests/ragas_eval.py --retrieval baseline`; the agent does not use it |
 

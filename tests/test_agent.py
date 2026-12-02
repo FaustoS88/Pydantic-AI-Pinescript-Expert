@@ -3,13 +3,20 @@
 from __future__ import annotations
 
 import inspect
+import json
+import threading
+from collections.abc import Iterator
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 import pytest
+from pydantic_ai.exceptions import ModelHTTPError
 from pydantic_ai.messages import ModelRequest, ToolReturnPart
 from pydantic_ai.models.test import TestModel
 
 from agent import (
+    EXPERT_INSTRUCTIONS,
     Dependencies,
     pinescript_agent,
     pinescript_rag,
@@ -18,8 +25,9 @@ from agent import (
     retrieve,
     run_agent,
 )
-from config import EMBEDDING_MODEL, OPENROUTER_DEFAULT_MODEL
+from config import DEFAULT_MODEL, EMBEDDING_MODEL, MODEL_PRESETS, OPENROUTER_DEFAULT_MODEL
 from rag_utils import RetrievedDoc, hybrid_retrieve
+from tests.ragas_eval import generate_answer
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -167,6 +175,14 @@ class TestAgentWiring:
     def test_agent_output_type(self) -> None:
         assert pinescript_agent.output_type is str
 
+    async def test_agent_is_told_to_retrieve(self) -> None:
+        result = await pinescript_agent.run("Hi", deps=_make_deps(), model=TestModel(call_tools=[]))
+
+        assert result.all_messages()[0].instructions == (
+            f"{EXPERT_INSTRUCTIONS}\n\n"
+            "ALWAYS call the retrieve tool before answering any Pine Script question."
+        )
+
 
 # ---------------------------------------------------------------------------
 # Model routing — resolve_model() reads OPENROUTER_API_KEY at call time.
@@ -189,12 +205,10 @@ class TestResolveModel:
         assert model.model_name == OPENROUTER_DEFAULT_MODEL
 
     def test_known_preset_resolves_to_preset_model(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from config import get_preset
-
         monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test")
         model = resolve_model("flash")
         assert model is not None
-        assert model.model_name == str(get_preset("flash")["model"])
+        assert model.model_name == MODEL_PRESETS["flash"]
 
     def test_raw_model_id_passes_through(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test")
@@ -210,26 +224,99 @@ class TestResolveModel:
 
 
 # ---------------------------------------------------------------------------
-# run_agent — a preset's temperature and max tokens reach the run.
+# Requests — the model, the effort and the token limit reach the provider.
 # ---------------------------------------------------------------------------
 
 
-class TestRunAgentPresets:
-    @pytest.mark.asyncio
-    async def test_preset_settings_reach_the_run(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from config import get_preset
+@pytest.fixture
+def sent_bodies(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[dict]]:
+    """The bodies sent to a local server that stands in for the providers and answers 400."""
+    bodies: list[dict] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            bodies.append(json.loads(self.rfile.read(int(self.headers["content-length"]))))
+            self.send_response(400)
+            self.end_headers()
+
+        def log_message(self, *args: object) -> None:
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{server.server_port}/v1"
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setenv("OPENAI_BASE_URL", url)
+    monkeypatch.setattr("agent.OPENROUTER_BASE_URL", url)
+    yield bodies
+    server.shutdown()
+    server.server_close()
+
+
+class TestRequests:
+    @pytest.mark.parametrize(
+        ("preset", "model"),
+        [
+            (None, "openai/gpt-6-luna"),
+            ("sol", "openai/gpt-6.2-sol"),
+            ("opus", "anthropic/claude-opus-5.5"),
+            ("flash", "google/gemini-3.8-flash"),
+        ],
+    )
+    async def test_openrouter_gets_low_effort_and_4000_tokens(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        sent_bodies: list[dict],
+        preset: str | None,
+        model: str,
+    ) -> None:
+        monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test")
+        with patch("agent.database_connect"):
+            await run_agent("How do I plot an SMA?", preset=preset)
+
+        [body] = sent_bodies
+        assert body["model"] == model
+        assert body["reasoning"]["effort"] == "low"
+        assert body.get("max_tokens", body.get("max_completion_tokens")) == 4000
+        assert "temperature" not in body
+
+    async def test_openai_gets_low_effort_and_4000_tokens(self, sent_bodies: list[dict]) -> None:
+        with pytest.raises(ModelHTTPError):
+            await pinescript_agent.run(
+                "How do I plot an SMA?", deps=_make_deps(), model=DEFAULT_MODEL
+            )
+
+        [body] = sent_bodies
+        assert body["model"] == "gpt-6-luna"
+        assert body["reasoning"]["effort"] == "low"
+        assert body["max_output_tokens"] == 4000
+        assert "temperature" not in body
+
+
+# ---------------------------------------------------------------------------
+# RAGAS evaluation — the answers come from the agent's instructions and settings.
+# ---------------------------------------------------------------------------
+
+
+class TestRagasAnswers:
+    async def test_answers_use_the_agents_instructions_and_settings(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        bodies: list[dict] = []
+
+        def reply(request: httpx.Request) -> httpx.Response:
+            bodies.append(json.loads(request.content))
+            return httpx.Response(200, json={"choices": [{"message": {"content": "answer"}}]})
 
         monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test")
-        monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
-        with (
-            patch("agent.database_connect"),
-            patch("agent.pinescript_agent") as fake_agent,
-        ):
-            fake_agent.run = AsyncMock()
-            await run_agent("How do I plot an SMA?", preset="codex")
+        async with httpx.AsyncClient(transport=httpx.MockTransport(reply)) as client:
+            answer = await generate_answer("How do I plot an SMA?", ["chunk"], client)
 
-        preset = get_preset("codex")
-        assert fake_agent.run.call_args.kwargs["model_settings"] == {
-            "temperature": preset["temperature"],
-            "max_tokens": preset["max_tokens"],
-        }
+        assert answer == "answer"
+        [body] = bodies
+        assert body["model"] == OPENROUTER_DEFAULT_MODEL
+        assert body["messages"][0] == {"role": "system", "content": EXPERT_INSTRUCTIONS}
+        assert "retrieve tool" not in EXPERT_INSTRUCTIONS
+        assert body["reasoning"] == {"effort": "low"}
+        assert body["max_tokens"] == 4000
+        assert "temperature" not in body

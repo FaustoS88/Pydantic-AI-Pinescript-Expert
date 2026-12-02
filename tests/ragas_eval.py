@@ -39,12 +39,14 @@ from config import (
     DEFAULT_DATABASE_URL,
     EMBEDDING_MODEL,
     HYBRID_SEARCH_ALPHA,
+    LLM_SETTINGS,
     MMR_LAMBDA,
     OPENROUTER_BASE_URL,
     OPENROUTER_DEFAULT_MODEL,
     RERANK_TOP_N,
     RETRIEVAL_CANDIDATES,
     SIMILARITY_THRESHOLD,
+    THINKING_EFFORT,
     VECTOR_SEARCH_LIMIT,
     configured_key,
 )
@@ -63,12 +65,7 @@ RESULTS_DIR = PROJECT_ROOT / "results"
 
 CATEGORIES = ["function_lookup", "conceptual", "code_generation", "complex"]
 
-SYSTEM_PROMPT = (
-    "You are a Pine Script v6 expert assistant. Pine Script is the programming "
-    "language used in TradingView for creating custom indicators and strategies. "
-    "Answer based on the retrieved documentation context. Include code examples "
-    "when relevant. Be practical and give working solutions."
-)
+JUDGE_MODEL = "gpt-6-luna"
 
 # ---------------------------------------------------------------------------
 # Retrieval — baseline (L2) or tier1 (hybrid cosine+full-text, threshold, MMR)
@@ -135,6 +132,8 @@ async def generate_answer(
     if not openrouter_api_key:
         return "[ERROR] OPENROUTER_API_KEY not set"
 
+    from agent import EXPERT_INSTRUCTIONS
+
     context_block = "\n\n---\n\n".join(contexts) if contexts else "(no context retrieved)"
 
     user_msg = f"## Retrieved Documentation\n\n{context_block}\n\n---\n\n## Question\n\n{question}"
@@ -149,13 +148,13 @@ async def generate_answer(
             json={
                 "model": OPENROUTER_DEFAULT_MODEL,
                 "messages": [
-                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "system", "content": EXPERT_INSTRUCTIONS},
                     {"role": "user", "content": user_msg},
                 ],
-                "temperature": 0.3,
-                "max_tokens": 2000,
+                "reasoning": {"effort": THINKING_EFFORT},
+                **LLM_SETTINGS,
             },
-            timeout=60.0,
+            timeout=180.0,
         )
         resp.raise_for_status()
         data = resp.json()
@@ -202,11 +201,13 @@ def run_ragas(
     openai_client = OpenAI(api_key=openai_api_key)
 
     # InstructorLLM for Faithfulness (uses agenerate interface)
-    instructor_llm = llm_factory("gpt-4.1-mini", client=openai_client)
+    instructor_llm = llm_factory(JUDGE_MODEL, client=openai_client)
     instructor_llm.model_args["max_tokens"] = 8192
 
     # LangchainLLMWrapper for ContextRelevance (uses agenerate_text interface)
-    langchain_llm = LangchainLLMWrapper(ChatOpenAI(model="gpt-4.1-mini", api_key=openai_api_key))
+    langchain_llm = LangchainLLMWrapper(
+        ChatOpenAI(model=JUDGE_MODEL, api_key=openai_api_key), bypass_temperature=True
+    )
 
     metrics = [
         Faithfulness(llm=instructor_llm),
@@ -439,6 +440,7 @@ async def run_evaluation(output_path: Path, retrieval_mode: str = "baseline") ->
         "retrieval_limit": VECTOR_SEARCH_LIMIT if retrieval_mode == "baseline" else RERANK_TOP_N,
         "retrieval_method": RETRIEVAL_METHODS[retrieval_mode],
         "generation_model": OPENROUTER_DEFAULT_MODEL,
+        "judge_model": JUDGE_MODEL,
         "db_url": db_url.split("@")[-1],  # mask credentials
     }
 
