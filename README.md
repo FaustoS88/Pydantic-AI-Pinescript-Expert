@@ -76,20 +76,16 @@ In both tables each answer is one direct call to the model, with the agent's ins
    cd Pydantic-AI-Pinescript-Expert
    ```
 
-2. **Setup PostgreSQL with pgvector using Docker**
+2. **Start PostgreSQL with pgvector**
 
-```bash
-# Create a directory for Docker volume if it doesn't exist
-mkdir -p ~/pinescript_postgres_data
-
-# Run PostgreSQL with pgvector on port 54322 (different from standard 5432)
-docker run --name pinescript-pgvector \
-  -e POSTGRES_PASSWORD=postgres \
-  -p 54322:5432 \
-  -v ~/pinescript_postgres_data:/var/lib/postgresql/data \
-  -d pgvector/pgvector:pg16
+   ```bash
+   docker run --name pinescript-pgvector \
+     -e POSTGRES_PASSWORD=postgres \
+     -p 54322:5432 \
+     -v pinescript_pgdata:/var/lib/postgresql/data \
+     -d pgvector/pgvector:pg16
    ```
-   
+
 3. **Install the dependencies and create your `.env`**
 
    ```bash
@@ -107,7 +103,7 @@ docker run --name pinescript-pgvector \
    python db.py init
    ```
 
-5. **Populate the database with Pine Script documentation**
+5. **Build the index of the Pine Script documentation**
 
    ```bash
    python crawler.py
@@ -115,103 +111,24 @@ docker run --name pinescript-pgvector \
 
    The crawler fetches the pages over plain HTTP. With `--browser` it renders them in a headless browser through Crawl4AI instead: install it with `pip install ".[browser]"`, then download its browser once with `crawl4ai-setup`.
 
-6. **Start using the Streamlit UI**
+6. **Ask questions** in the web UI or in the terminal
 
    ```bash
-   streamlit run streamlit_ui.py
+   streamlit run streamlit_ui.py   # web UI
+   python run.py interactive       # terminal
    ```
 
-   Or, for CLI interface:
-
-   ```bash
-   python run.py interactive
-   ```
-
-## Usage Examples
+## Usage
 
 ### Web Interface
 
-Start the Streamlit interface to interact with the agent through a web UI:
+The chat history is saved to `chat_history.pkl` and reloaded at the next start. The sidebar has a button that clears it.
 
-```bash
-streamlit run streamlit_ui.py
-```
+### Interactive Shell
 
-### Command Line Interface
-
-Launch an interactive shell for conversational access to the agent:
-
-```bash
-python run.py interactive
-```
-
-Example session:
-```
-Ask any question about Pine Script v6.
-Type 'clear' to forget the conversation, 'exit' to quit.
-
-> How do I create a simple moving average crossover strategy?
-
-To create a simple moving average crossover strategy in Pine Script v6, you'll need to:
-
-1. Set up your indicator or strategy
-2. Calculate two moving averages of different lengths
-3. Determine crossover conditions
-4. Generate buy/sell signals
-5. Optionally add plotting for visualization
-
-Here's a complete example:
-
-```pine
-//@version=6
-strategy("Simple MA Crossover Strategy", overlay=true)
-
-// Input parameters
-fastLength = input.int(9, "Fast MA Length")
-slowLength = input.int(21, "Slow MA Length")
-
-// Calculate moving averages
-fastMA = ta.sma(close, fastLength)
-slowMA = ta.sma(close, slowLength)
-
-// Determine crossover conditions
-buySignal = ta.crossover(fastMA, slowMA)
-sellSignal = ta.crossunder(fastMA, slowMA)
-
-// Execute strategy
-if (buySignal)
-    strategy.entry("Buy", strategy.long)
-    
-if (sellSignal)
-    strategy.entry("Sell", strategy.short)
-
-// Plot moving averages
-plot(fastMA, "Fast MA", color=color.blue)
-plot(slowMA, "Slow MA", color=color.red)
-
-// Plot buy/sell signals
-plotshape(buySignal, "Buy Signal", shape.triangleup, location.belowbar, color.green, size=size.small)
-plotshape(sellSignal, "Sell Signal", shape.triangledown, location.abovebar, color.red, size=size.small)
-```
-
-Key components explained:
-- We use `ta.sma()` to calculate the simple moving averages
-- `ta.crossover()` and `ta.crossunder()` detect when the fast MA crosses above or below the slow MA
-- `strategy.entry()` executes buy and sell orders when crossovers occur
-- `plot()` and `plotshape()` visualize the MAs and signals on the chart
-
-You can customize this by changing:
-- MA types (SMA, EMA, WMA, etc.)
-- Length parameters
-- Adding additional conditions
-- Adding stop-loss and take-profit levels
-
-> 
-```
+Each answer sees the earlier turns. Type `clear` to forget the conversation and `exit` to quit.
 
 ### Single Query Mode
-
-Use the agent for a one-time query:
 
 ```bash
 python run.py query "How do I calculate RSI in Pine Script?"
@@ -219,19 +136,17 @@ python run.py query "How do I calculate RSI in Pine Script?"
 
 ### Database Inspection
 
-The project includes tools to inspect the vector database:
-
 ```bash
-# Count documents in the database
-python db.py count
+# Validate the schema and count the stored chunks
+python run.py check
 
-# List document titles (first 20)
+# List the first 20 chunks, with their ids
 python db.py list
 
-# View a specific document
+# Print one chunk by its id
 python db.py view 508
 
-# Test search functionality
+# Print the 5 chunks closest to a query by vector
 python db.py search "how to use request.security for different timeframes"
 ```
 
@@ -316,7 +231,13 @@ Every variable, with its default and what it does, is in [`.env.example`](.env.e
 
 ## Contributing
 
-Contributions are welcome!
+Issues and pull requests are welcome. Before opening a pull request, run the linter and the offline tests; they make no API calls, so any value works as the key:
+
+```bash
+pip install ".[dev,browser]" ruff==0.16.1
+ruff check .
+OPENAI_API_KEY=sk-dummy pytest tests/
+```
 
 ## Related Projects
 
