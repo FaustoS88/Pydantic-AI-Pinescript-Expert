@@ -72,7 +72,7 @@ class FakeEmbeddings:
         return SimpleNamespace(data=data[:0:-1] if self.short else data[::-1])
 
 
-async def _store(page: str, embeddings: FakeEmbeddings):
+async def _store(page: str, embeddings: FakeEmbeddings, llm: MagicMock | None = None):
     """Run process_and_store; returns its result and the embedding stored for each part."""
     pool = MagicMock(execute=AsyncMock())
     stored, failed = await crawler.process_and_store(
@@ -82,9 +82,18 @@ async def _store(page: str, embeddings: FakeEmbeddings):
         "https://x/a/",
         "Page",
         page,
+        llm,
     )
     rows = {_part(c.args[2]): json.loads(c.args[4]) for c in pool.execute.await_args_list}
     return stored, failed, rows
+
+
+def _prompt(kwargs: dict) -> str:
+    return kwargs["messages"][0]["content"]
+
+
+def _reply(text: str) -> SimpleNamespace:
+    return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=text))])
 
 
 class TestEmbeddingBatches:
@@ -136,6 +145,42 @@ class TestContextualMode:
             pool, embedder, asyncio.Semaphore(5), "https://x/a/", "Page", PAGE, llm
         )
         pool.execute.assert_not_awaited()
+
+    async def test_prefixes_run_five_at_a_time_and_stay_with_their_chunk(self) -> None:
+        running = peak = 0
+
+        async def create(**kwargs) -> SimpleNamespace:
+            nonlocal running, peak
+            running += 1
+            peak = max(peak, running)
+            part = int(re.search(r"chunk from this page:\nText of part (\d+)", _prompt(kwargs))[1])
+            await asyncio.sleep((20 - part) / 1000)  # the first chunks answer last
+            running -= 1
+            return _reply(f"Prefix {part}")
+
+        llm = MagicMock()
+        llm.chat.completions.create = create
+        embeddings = FakeEmbeddings()
+        stored, failed, _ = await _store(_page(20), embeddings, llm)
+
+        assert peak == 5
+        assert (len(stored), failed) == (20, 0)
+        [texts] = embeddings.inputs
+        for i, text in enumerate(texts):
+            assert f"[Context: Prefix {i}]\n\nText of part {i}." in text
+
+    async def test_a_failed_prefix_skips_only_its_chunk(self) -> None:
+        async def create(**kwargs) -> SimpleNamespace:
+            if "chunk from this page:\nText of part 7." in _prompt(kwargs):
+                raise RuntimeError("429 rate limit")
+            return _reply("Prefix")
+
+        llm = MagicMock()
+        llm.chat.completions.create = create
+        stored, failed, rows = await _store(_page(20), FakeEmbeddings(), llm)
+
+        assert sorted(rows) == [i for i in range(20) if i != 7]
+        assert (len(stored), failed) == (19, 1)
 
 
 class TestClear:

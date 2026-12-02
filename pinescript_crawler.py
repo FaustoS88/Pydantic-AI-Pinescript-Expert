@@ -268,34 +268,38 @@ async def process_and_store(
     if not sections:
         return [], 1
 
+    # Tier 2: LLM contextual prefix (opt-in via --contextual)
+    async def request_prefix(section: dict) -> str | None:
+        async with sem:
+            try:
+                return await generate_contextual_prefix(
+                    chunk=section["raw_chunk"],
+                    page_title=title,
+                    full_page_content=markdown,
+                    openai_client=contextual_client,
+                    model=CONTEXTUAL_MODEL,
+                )
+            except Exception as exc:
+                logger.warning("Contextual prefix failed for %s, chunk skipped: %s", url, exc)
+                return None
+
+    prefixes: list[str | None] = [None] * len(sections)
+    if contextual_client is not None:
+        prefixes = await asyncio.gather(*(request_prefix(section) for section in sections))
+
     failed = 0
     to_embed: list[tuple[dict, str | None, str]] = []
-    for section in sections:
-        raw_chunk = section.get("raw_chunk", section["content"])
+    for section, prefix in zip(sections, prefixes, strict=True):
         embed_content = section["content"]  # default: header + chunk
-        contextual_prefix: str | None = None
-
-        # Tier 2: LLM contextual prefix (opt-in via --contextual)
         if contextual_client is not None:
-            async with sem:
-                try:
-                    prefix = await generate_contextual_prefix(
-                        chunk=raw_chunk,
-                        page_title=title,
-                        full_page_content=markdown,
-                        openai_client=contextual_client,
-                        model=CONTEXTUAL_MODEL,
-                    )
-                    contextual_prefix = prefix
-                    # Enriched content used for embedding: context marker + chunk
-                    embed_content = f"[Context: {prefix}]\n\n{raw_chunk}"
-                except Exception as exc:
-                    logger.warning("Contextual prefix failed for %s, chunk skipped: %s", url, exc)
-                    failed += 1
-                    continue
+            if prefix is None:
+                failed += 1
+                continue
+            # Enriched content used for embedding: context marker + chunk
+            embed_content = f"[Context: {prefix}]\n\n{section['raw_chunk']}"
 
         embedding_text = f"title: {section['title']}\n\ncontent: {embed_content}"
-        to_embed.append((section, contextual_prefix, embedding_text))
+        to_embed.append((section, prefix, embedding_text))
 
     stored: list[str] = []
     embeddings = await generate_embeddings(openai_client, [text for _, _, text in to_embed])
