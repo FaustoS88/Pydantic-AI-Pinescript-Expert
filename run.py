@@ -39,11 +39,9 @@ async def query(question: str, preset: str | None) -> None:
     from agent import run_agent
 
     if preset:
-        from config import MODEL_PRESETS, get_preset
+        from config import MODEL_PRESETS
 
-        label = (
-            preset if preset not in MODEL_PRESETS else f"{preset} ({get_preset(preset)['model']})"
-        )
+        label = f"{preset} ({MODEL_PRESETS[preset]})" if preset in MODEL_PRESETS else preset
         print(f"Model: {label}")
     result = await run_agent(question, preset=preset)
     if result is None:
@@ -87,7 +85,7 @@ async def interactive(preset: str | None) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
-    model_help = "a preset (default, codex, opus, flash; see config.py) or any OpenRouter model ID"
+    model_help = "a preset (default, sol, opus, flash; see config.py) or any OpenRouter model ID"
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     query_parser = commands.add_parser("query", help="answer one question")

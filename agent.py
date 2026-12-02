@@ -17,15 +17,14 @@ from openai import AsyncOpenAI
 from pydantic_ai import Agent, AgentRunResult, RunContext
 from pydantic_ai.capabilities import Capability, Thinking
 from pydantic_ai.messages import ToolReturn, ToolReturnPart
-from pydantic_ai.models.openai import OpenAIChatModel
-from pydantic_ai.providers.openai import OpenAIProvider
+from pydantic_ai.models.openrouter import OpenRouterModel
+from pydantic_ai.providers.openrouter import OpenRouterProvider
 
 from config import (
     DEFAULT_MODEL,
     EMBEDDING_MODEL,
     HYBRID_SEARCH_ALPHA,
-    LLM_MAX_TOKENS,
-    LLM_TEMPERATURE,
+    LLM_SETTINGS,
     MMR_LAMBDA,
     MODEL_PRESETS,
     OPENROUTER_BASE_URL,
@@ -35,7 +34,6 @@ from config import (
     SIMILARITY_THRESHOLD,
     THINKING_EFFORT,
     configured_key,
-    get_preset,
 )
 from db import database_connect
 from rag_utils import hybrid_retrieve
@@ -156,17 +154,14 @@ def references(result: AgentRunResult[str]) -> int:
 # ---------------------------------------------------------------------------
 
 pinescript_agent = Agent(
-    DEFAULT_MODEL,  # "openai:gpt-4o-mini"
+    DEFAULT_MODEL,
     deps_type=Dependencies,
     output_type=str,
     capabilities=[
         Thinking(effort=THINKING_EFFORT),  # extended reasoning, unified across providers
         pinescript_rag,  # retrieve tool + expert instructions
     ],
-    model_settings={
-        "temperature": LLM_TEMPERATURE,  # 0.2
-        "max_tokens": LLM_MAX_TOKENS,  # 2000
-    },
+    model_settings=LLM_SETTINGS,
 )
 
 
@@ -175,35 +170,21 @@ pinescript_agent = Agent(
 # ---------------------------------------------------------------------------
 
 
-def resolve_model(preset: str | None = None) -> OpenAIChatModel | None:
-    """Resolve a preset name or raw model ID to a Pydantic AI model.
+def resolve_model(preset: str | None = None) -> OpenRouterModel | None:
+    """Resolve a preset name or raw model ID to an OpenRouter model.
 
-    Returns None to use the agent's default model (OpenAI).
+    Without OPENROUTER_API_KEY it returns None, and the run keeps DEFAULT_MODEL.
     """
-    openrouter_api_key = configured_key("OPENROUTER_API_KEY")
-
-    if preset:
-        if preset in MODEL_PRESETS:
-            cfg = get_preset(preset)
-            model_id = str(cfg["model"])
-            logger.info("Using preset '%s' → %s", preset, model_id)
-        else:
-            model_id = preset  # raw OpenRouter model ID
-            logger.info("Using raw model ID: %s", model_id)
-
-        if openrouter_api_key:
-            provider = OpenAIProvider(base_url=OPENROUTER_BASE_URL, api_key=openrouter_api_key)
-            return OpenAIChatModel(model_id, provider=provider)
-
-        logger.warning("No OPENROUTER_API_KEY for preset '%s', using default", preset)
+    api_key = configured_key("OPENROUTER_API_KEY")
+    if not api_key:
+        if preset:
+            logger.warning("No OPENROUTER_API_KEY for preset '%s', using default", preset)
         return None
 
-    # No preset: use OpenRouter default if key exists, else agent default
-    if openrouter_api_key:
-        provider = OpenAIProvider(base_url=OPENROUTER_BASE_URL, api_key=openrouter_api_key)
-        return OpenAIChatModel(OPENROUTER_DEFAULT_MODEL, provider=provider)
-
-    return None  # agent default (OpenAI)
+    model_id = MODEL_PRESETS.get(preset, preset) if preset else OPENROUTER_DEFAULT_MODEL
+    logger.info("Using OpenRouter model %s", model_id)
+    provider = OpenRouterProvider(api_key=api_key, base_url=OPENROUTER_BASE_URL)
+    return OpenRouterModel(model_id, provider=provider)
 
 
 # ---------------------------------------------------------------------------
@@ -216,7 +197,7 @@ async def run_agent(question: str, preset: str | None = None, message_history=No
 
     Args:
         question: The user's Pine Script question.
-        preset: Optional model preset name ('codex', 'opus', 'flash')
+        preset: Optional model preset name ('sol', 'opus', 'flash')
                 or a raw OpenRouter model ID.
         message_history: Optional list[ModelMessage] from a previous run
                          (via result.new_messages()) for multi-turn context.
@@ -227,24 +208,12 @@ async def run_agent(question: str, preset: str | None = None, message_history=No
 
     try:
         async with database_connect() as pool:
-            deps = Dependencies(openai=openai, pool=pool)
-            model = resolve_model(preset)
-
-            run_kwargs: dict = {"deps": deps}
-            if model is not None:
-                run_kwargs["model"] = model
-                if preset in MODEL_PRESETS:
-                    # a preset brings its own temperature and max tokens
-                    cfg = get_preset(preset)
-                    run_kwargs["model_settings"] = {
-                        "temperature": float(cfg["temperature"]),
-                        "max_tokens": int(cfg["max_tokens"]),
-                    }
-            if message_history:
-                run_kwargs["message_history"] = message_history
-
-            answer = await pinescript_agent.run(question, **run_kwargs)
-            return answer
+            return await pinescript_agent.run(
+                question,
+                deps=Dependencies(openai=openai, pool=pool),
+                model=resolve_model(preset),
+                message_history=message_history,
+            )
 
     except Exception as e:
         logger.error("Error running agent: %s", e)

@@ -268,20 +268,22 @@ python pinescript_crawler.py --contextual --clear
 
 Switch between LLM providers using the `--model` flag. Presets are defined in `config.py`:
 
-| Preset    | Model                           | Temperature | Max Tokens |
-|-----------|---------------------------------|-------------|------------|
-| `default` | `openai/gpt-4.1-mini`           | 0.2         | 2000       |
-| `codex`   | `openai/gpt-5.3-codex`          | 0.1         | 4096       |
-| `opus`    | `anthropic/claude-opus-4-6`     | 0.2         | 4096       |
-| `flash`   | `google/gemini-3-flash-preview` | 0.3         | 2000       |
+| Preset    | Model                       |
+|-----------|-----------------------------|
+| `default` | `openai/gpt-6-luna`         |
+| `sol`     | `openai/gpt-6.2-sol`        |
+| `opus`    | `anthropic/claude-opus-5.5` |
+| `flash`   | `google/gemini-3.8-flash`   |
+
+Models that reason run with effort `low`, and each model request has up to 4,000 output tokens, reasoning included. `PINESCRIPT_THINKING_EFFORT` and `PINESCRIPT_MAX_TOKENS` change them.
 
 ```bash
 # Use a preset
-python run.py query "How to use request.security?" --model codex
+python run.py query "How to use request.security?" --model sol
 python run.py interactive --model opus
 
 # Or pass any OpenRouter model ID directly
-python run.py query "Explain ta.sma()" --model "anthropic/claude-sonnet-4.6"
+python run.py query "Explain ta.sma()" --model "anthropic/claude-sonnet-5.5"
 ```
 
 All presets route through [OpenRouter](https://openrouter.ai/) — add your API key to `.env` as `OPENROUTER_API_KEY`. Without it, the agent falls back to the default OpenAI model.
@@ -295,12 +297,12 @@ Copy `.env.example` to `.env` and fill in your keys. A variable can also come fr
 | `OPENAI_API_KEY` | none, required | Embeddings, and the answers when `OPENROUTER_API_KEY` is not set |
 | `OPENROUTER_API_KEY` | not set | Sends the answers through OpenRouter; `--model` presets and `--contextual` need it |
 | `DATABASE_URL` | `postgresql://postgres:postgres@localhost:54322/postgres` | pgvector database |
-| `PINESCRIPT_MODEL` | `openai:gpt-4o-mini` | Answer model without `OPENROUTER_API_KEY` |
-| `OPENROUTER_MODEL` | `openai/gpt-4.1-mini` | Answer model with `OPENROUTER_API_KEY` and no `--model` |
+| `PINESCRIPT_MODEL` | `openai:gpt-6-luna` | Answer model without `OPENROUTER_API_KEY` |
+| `OPENROUTER_MODEL` | `openai/gpt-6-luna` | Answer model with `OPENROUTER_API_KEY` and no `--model` |
 | `OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` | OpenRouter endpoint |
-| `PINESCRIPT_TEMPERATURE` | `0.2` | Answer temperature; a `--model` preset uses its own |
-| `PINESCRIPT_MAX_TOKENS` | `2000` | Maximum tokens per answer; a `--model` preset uses its own |
-| `PINESCRIPT_THINKING_EFFORT` | `high` | Reasoning effort: `low`, `medium` or `high` |
+| `PINESCRIPT_TEMPERATURE` | not set | Answer temperature, for models that take one |
+| `PINESCRIPT_MAX_TOKENS` | `4000` | Maximum output tokens per model request, reasoning included |
+| `PINESCRIPT_THINKING_EFFORT` | `low` | Reasoning effort: `low`, `medium` or `high` |
 | `PINESCRIPT_EMBEDDING_MODEL` | `text-embedding-3-small` | OpenAI embedding model for the chunks and the questions, see below |
 | `PINESCRIPT_RETRIEVAL_CANDIDATES` | `15` | Chunks fetched per search by vector similarity, plus up to the same number of full-text matches |
 | `PINESCRIPT_SIMILARITY_THRESHOLD` | `0.3` | Minimum cosine similarity of a fetched chunk |
