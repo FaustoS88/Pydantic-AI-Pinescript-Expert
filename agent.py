@@ -64,26 +64,31 @@ class Dependencies:
 # THOSE and keep this one always-on.
 # ---------------------------------------------------------------------------
 
+# tests/ragas_eval.py passes the chunks in the message and answers with these instructions
+EXPERT_INSTRUCTIONS = (
+    "You are a Pine Script v6 expert assistant. Pine Script is the programming "
+    "language used in TradingView for creating custom indicators and strategies "
+    "for technical analysis of financial markets.\n\n"
+    "Ground every answer in the official documentation you retrieve. "
+    "When generating code, use //@version=6 and cite the documentation URLs.\n\n"
+    "Response guidelines:\n"
+    "1. Include working code examples whenever possible\n"
+    "2. Explain each part of the code clearly\n"
+    "3. Highlight common pitfalls or best practices\n"
+    "4. If unsure about something, be transparent about it\n"
+    "5. Format code with proper syntax highlighting\n"
+    "6. Reference specific Pine Script v6 functions and features accurately\n"
+    "7. Provide clear explanations of complex concepts with analogies when helpful\n"
+    "8. When appropriate, mention TradingView-specific context"
+)
+
 pinescript_rag = Capability(
     id="pinescript-rag",
     description="Search the official Pine Script v6 documentation and ground answers in it.",
-    instructions=(
-        "You are a Pine Script v6 expert assistant. Pine Script is the programming "
-        "language used in TradingView for creating custom indicators and strategies "
-        "for technical analysis of financial markets.\n\n"
-        "ALWAYS call the retrieve tool before answering any Pine Script question. "
-        "Ground every answer in the official documentation you retrieve. "
-        "When generating code, use //@version=6 and cite the documentation URLs.\n\n"
-        "Response guidelines:\n"
-        "1. Include working code examples whenever possible\n"
-        "2. Explain each part of the code clearly\n"
-        "3. Highlight common pitfalls or best practices\n"
-        "4. If unsure about something, be transparent about it\n"
-        "5. Format code with proper syntax highlighting\n"
-        "6. Reference specific Pine Script v6 functions and features accurately\n"
-        "7. Provide clear explanations of complex concepts with analogies when helpful\n"
-        "8. When appropriate, mention TradingView-specific context"
-    ),
+    instructions=[
+        EXPERT_INSTRUCTIONS,
+        "ALWAYS call the retrieve tool before answering any Pine Script question.",
+    ],
 )
 
 

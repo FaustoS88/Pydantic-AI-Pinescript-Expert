@@ -9,12 +9,14 @@ from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 import pytest
 from pydantic_ai.exceptions import ModelHTTPError
 from pydantic_ai.messages import ModelRequest, ToolReturnPart
 from pydantic_ai.models.test import TestModel
 
 from agent import (
+    EXPERT_INSTRUCTIONS,
     Dependencies,
     pinescript_agent,
     pinescript_rag,
@@ -25,6 +27,7 @@ from agent import (
 )
 from config import DEFAULT_MODEL, EMBEDDING_MODEL, MODEL_PRESETS, OPENROUTER_DEFAULT_MODEL
 from rag_utils import RetrievedDoc, hybrid_retrieve
+from tests.ragas_eval import generate_answer
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -172,6 +175,14 @@ class TestAgentWiring:
     def test_agent_output_type(self) -> None:
         assert pinescript_agent.output_type is str
 
+    async def test_agent_is_told_to_retrieve(self) -> None:
+        result = await pinescript_agent.run("Hi", deps=_make_deps(), model=TestModel(call_tools=[]))
+
+        assert result.all_messages()[0].instructions == (
+            f"{EXPERT_INSTRUCTIONS}\n\n"
+            "ALWAYS call the retrieve tool before answering any Pine Script question."
+        )
+
 
 # ---------------------------------------------------------------------------
 # Model routing — resolve_model() reads OPENROUTER_API_KEY at call time.
@@ -279,4 +290,33 @@ class TestRequests:
         assert body["model"] == "gpt-6-luna"
         assert body["reasoning"]["effort"] == "low"
         assert body["max_output_tokens"] == 4000
+        assert "temperature" not in body
+
+
+# ---------------------------------------------------------------------------
+# RAGAS evaluation — the answers come from the agent's instructions and settings.
+# ---------------------------------------------------------------------------
+
+
+class TestRagasAnswers:
+    async def test_answers_use_the_agents_instructions_and_settings(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        bodies: list[dict] = []
+
+        def reply(request: httpx.Request) -> httpx.Response:
+            bodies.append(json.loads(request.content))
+            return httpx.Response(200, json={"choices": [{"message": {"content": "answer"}}]})
+
+        monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test")
+        async with httpx.AsyncClient(transport=httpx.MockTransport(reply)) as client:
+            answer = await generate_answer("How do I plot an SMA?", ["chunk"], client)
+
+        assert answer == "answer"
+        [body] = bodies
+        assert body["model"] == OPENROUTER_DEFAULT_MODEL
+        assert body["messages"][0] == {"role": "system", "content": EXPERT_INSTRUCTIONS}
+        assert "retrieve tool" not in EXPERT_INSTRUCTIONS
+        assert body["reasoning"] == {"effort": "low"}
+        assert body["max_tokens"] == 4000
         assert "temperature" not in body

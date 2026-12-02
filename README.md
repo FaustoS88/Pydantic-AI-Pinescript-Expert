@@ -218,6 +218,8 @@ code generation, complex multi-concept).
 | **Tier 1** (hybrid search, MMR, recursive chunking) | 0.774 | — | -0.6% |
 | **Tier 2** (+ Anthropic Contextual Retrieval) | **0.833** | **0.919** | **+6.9%** |
 
+The table was measured with `gpt-4.1-mini` as answer model and judge. New runs use `gpt-6-luna` for both, with the agent's instructions except the line about the `retrieve` tool, so their scores are not comparable with these.
+
 **Code generation improved from 0.51 → 0.64 (+21%)** with Tier 2. Context Relevance 0.919 means
 the retriever finds the right chunks 92% of the time — the remaining gap is a content problem
 (docs lack complete strategy templates), not a retrieval problem.
