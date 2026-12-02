@@ -54,6 +54,9 @@ logger = logging.getLogger("crawler")
 
 BASE_URL = "https://www.tradingview.com/pine-script-docs"
 
+# Chunks per embeddings request, far below OpenAI's limits of 2,048 texts and 300,000 tokens
+EMBEDDING_BATCH_SIZE = 100
+
 # html2text converter
 H2T = html2text.HTML2Text()
 H2T.ignore_links = False
@@ -229,17 +232,22 @@ def split_into_sections(markdown: str, url: str, page_title: str) -> list[dict]:
     return sections
 
 
-async def generate_embedding(
-    openai_client: AsyncOpenAI, text: str, sem: asyncio.Semaphore
-) -> list[float] | None:
-    """Generate embedding with concurrency limit."""
-    async with sem:
+async def generate_embeddings(
+    openai_client: AsyncOpenAI, texts: list[str]
+) -> list[list[float] | None]:
+    """Embed the texts in batches, in order; each text of a failed batch gives None."""
+    embeddings: list[list[float] | None] = []
+    for start in range(0, len(texts), EMBEDDING_BATCH_SIZE):
+        batch = texts[start : start + EMBEDDING_BATCH_SIZE]
         try:
-            resp = await openai_client.embeddings.create(input=text, model=EMBEDDING_MODEL)
-            return resp.data[0].embedding
+            resp = await openai_client.embeddings.create(input=batch, model=EMBEDDING_MODEL)
+            if len(resp.data) != len(batch):
+                raise ValueError(f"{len(resp.data)} embeddings for {len(batch)} texts")
+            embeddings += [d.embedding for d in sorted(resp.data, key=lambda d: d.index)]
         except Exception as exc:
-            logger.warning("Embedding error: %s", exc)
-            return None
+            logger.warning("Embedding error, %d chunks skipped: %s", len(batch), exc)
+            embeddings += [None] * len(batch)
+    return embeddings
 
 
 async def process_and_store(
@@ -260,8 +268,8 @@ async def process_and_store(
     if not sections:
         return [], 1
 
-    stored: list[str] = []
     failed = 0
+    to_embed: list[tuple[dict, str | None, str]] = []
     for section in sections:
         raw_chunk = section.get("raw_chunk", section["content"])
         embed_content = section["content"]  # default: header + chunk
@@ -287,7 +295,11 @@ async def process_and_store(
                     continue
 
         embedding_text = f"title: {section['title']}\n\ncontent: {embed_content}"
-        embedding = await generate_embedding(openai_client, embedding_text, sem)
+        to_embed.append((section, contextual_prefix, embedding_text))
+
+    stored: list[str] = []
+    embeddings = await generate_embeddings(openai_client, [text for _, _, text in to_embed])
+    for (section, contextual_prefix, _), embedding in zip(to_embed, embeddings, strict=True):
         if not embedding:
             failed += 1
             continue
