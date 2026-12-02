@@ -34,7 +34,7 @@ python db.py init
 
 ```bash
 # Run the crawler to get PineScript documentation
-python pinescript_crawler.py
+python crawler.py
 ```
 
 ## 4. Use the Agent

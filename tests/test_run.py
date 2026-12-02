@@ -86,7 +86,7 @@ class TestApiKey:
 
 class TestLogging:
     # the entry points configure logging, so importing a module leaves it alone
-    @pytest.mark.parametrize("module", ["agent", "pinescript_crawler"])
+    @pytest.mark.parametrize("module", ["agent", "crawler"])
     def test_import_adds_no_log_handler(self, module: str) -> None:
         result = subprocess.run(
             [

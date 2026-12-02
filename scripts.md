@@ -23,7 +23,7 @@ This document provides a comprehensive overview of all the scripts in the PineSc
 
 ## Data Management Scripts
 
-### 3. `pinescript_crawler.py`
+### 3. `crawler.py`
 **Purpose**: Crawls the TradingView Pine Script documentation.
 **Features**:
 - Fetches the TradingView pages over plain HTTP, or with `--browser` through Crawl4AI's headless browser
@@ -72,7 +72,7 @@ For a new installation, follow these steps in order:
 
 3. **Populate the Database** (Crawl documentation):
    ```bash
-   python pinescript_crawler.py
+   python crawler.py
    ```
 
 4. **Verify Setup**:

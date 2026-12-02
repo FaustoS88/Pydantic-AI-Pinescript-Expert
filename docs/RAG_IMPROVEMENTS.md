@@ -16,7 +16,7 @@ Six high-impact, low-effort improvements to the PineScript Expert retrieval pipe
 ## 1. Contextual Chunk Headers
 
 **File:** `rag_utils.py` — `prepend_chunk_header()`
-**Modified:** `pinescript_crawler.py` — `split_into_sections()`
+**Modified:** `crawler.py` — `split_into_sections()`
 
 Each chunk gets a contextual header prepended **before embedding**, so the embedding captures the document context:
 
@@ -58,7 +58,7 @@ The `cross-encoder/ms-marco-MiniLM-L-6-v2` model scored each `(query, document)`
 ## 5. Recursive Chunking with Overlap
 
 **File:** `rag_utils.py` — `recursive_character_split()`
-**Modified:** `pinescript_crawler.py` — `split_into_sections()`
+**Modified:** `crawler.py` — `split_into_sections()`
 
 Replaced h2-only splitting with recursive character splitting:
 - **Separators (in order):** `\n\n` → `\n` → `. ` → ` `
