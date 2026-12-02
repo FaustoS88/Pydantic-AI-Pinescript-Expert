@@ -277,6 +277,8 @@ Switch between LLM providers using the `--model` flag. Presets are defined in `c
 | `opus`    | `anthropic/claude-opus-5.5` |
 | `flash`   | `google/gemini-3.8-flash`   |
 
+Since December 2026 the answers default to `gpt-6-luna`, with and without OpenRouter. OpenAI shuts down the snapshots of the earlier defaults, `gpt-4.1-mini-2025-04-14` and `gpt-4o-mini-2024-07-18`, on 14 January 2027.
+
 Models that reason run with effort `low`, and each model request has up to 4,000 output tokens, reasoning included. `PINESCRIPT_THINKING_EFFORT` and `PINESCRIPT_MAX_TOKENS` change them.
 
 ```bash
