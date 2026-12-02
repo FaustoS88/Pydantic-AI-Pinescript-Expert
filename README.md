@@ -5,21 +5,21 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-A Retrieval-Augmented Generation (RAG) AI Agent built with Pydantic AI that serves as an expert on Pine Script v6, TradingView's programming language for custom indicators and strategies. This agent leverages vector search technology and large language models to provide accurate, context-aware answers and generate working code examples.
+A [Pydantic AI](https://ai.pydantic.dev/) agent that answers questions about Pine Script v6, TradingView's language for indicators and strategies, and writes Pine Script code. It looks up the official documentation, indexed in PostgreSQL with pgvector, through a retrieval tool (RAG).
+
+<table>
+  <tr>
+    <td><img src="assets/asset1.png" alt="Streamlit chat: a question about an EMA and Bollinger Bands strategy and the Pine Script v6 answer" width="400"></td>
+    <td><img src="assets/asset2.png" alt="Streamlit chat with the status sidebar and example queries, answering a question on RSI" width="400"></td>
+  </tr>
+</table>
 
 ## Features
 
-- **Comprehensive Pine Script Knowledge**: Access the entire Pine Script v6 documentation through natural language queries
-- **Code Generation**: Creates custom indicators and strategies based on user requirements
-- **Interactive Interfaces**: Multiple ways to interact with the expert:
-  - Web-based UI built with Streamlit
-  - Interactive command-line interface
-  - Single query execution for scripting
-- **Multi-Provider Support**: Use either OpenAI or OpenRouter models as the LLM backend
-- **Vector Search**: Utilizes pgvector for efficient semantic retrieval of relevant documentation
-- **Full Documentation Processing**: Custom crawler that processes and analyzes TradingView's Pine Script documentation
-- **Persistent Chat History**: Remember conversation context in the Streamlit UI
-- **Extensive API**: Integrate with other systems using the Pydantic AI based architecture
+- Answers and Pine Script code grounded in the v6 documentation, found by hybrid search: vector and full-text results merged by rank fusion, then picked by MMR to leave out near-duplicates
+- Three interfaces: a Streamlit web UI that keeps the chat history between sessions, an interactive shell, and single queries from the command line
+- OpenAI by default, or any OpenRouter model, with presets for common choices
+- Answers evaluated on recent Pine Script features, with and without the documents, and with RAGAS (results below)
 
 ## Evaluation
 
@@ -59,15 +59,6 @@ Measured on the same day and index, one run per row, with `gpt-6-luna` as answer
 
 In both tables each answer is one direct call to the model, with the agent's instructions and, in all but the column without documents, the retrieved chunks in the message. [`tests/README.md`](tests/README.md) has the steps to rerun them.
 
-## Screenshots
-
-<table>
-  <tr>
-    <td><img src="https://raw.githubusercontent.com/FaustoS88/Pydantic-AI-Pinescript-Expert/main/assets/asset1.png" alt="Asset 1" width="400"></td>
-    <td><img src="https://raw.githubusercontent.com/FaustoS88/Pydantic-AI-Pinescript-Expert/main/assets/asset2.png" alt="Asset 2" width="400"></td>
-  </tr>
-</table>
-
 ## Prerequisites
 
 - **Python 3.11+**
@@ -85,20 +76,16 @@ In both tables each answer is one direct call to the model, with the agent's ins
    cd Pydantic-AI-Pinescript-Expert
    ```
 
-2. **Setup PostgreSQL with pgvector using Docker**
+2. **Start PostgreSQL with pgvector**
 
-```bash
-# Create a directory for Docker volume if it doesn't exist
-mkdir -p ~/pinescript_postgres_data
-
-# Run PostgreSQL with pgvector on port 54322 (different from standard 5432)
-docker run --name pinescript-pgvector \
-  -e POSTGRES_PASSWORD=postgres \
-  -p 54322:5432 \
-  -v ~/pinescript_postgres_data:/var/lib/postgresql/data \
-  -d pgvector/pgvector:pg16
+   ```bash
+   docker run --name pinescript-pgvector \
+     -e POSTGRES_PASSWORD=postgres \
+     -p 54322:5432 \
+     -v pinescript_pgdata:/var/lib/postgresql/data \
+     -d pgvector/pgvector:pg16
    ```
-   
+
 3. **Install the dependencies and create your `.env`**
 
    ```bash
@@ -116,7 +103,7 @@ docker run --name pinescript-pgvector \
    python db.py init
    ```
 
-5. **Populate the database with Pine Script documentation**
+5. **Build the index of the Pine Script documentation**
 
    ```bash
    python crawler.py
@@ -124,103 +111,24 @@ docker run --name pinescript-pgvector \
 
    The crawler fetches the pages over plain HTTP. With `--browser` it renders them in a headless browser through Crawl4AI instead: install it with `pip install ".[browser]"`, then download its browser once with `crawl4ai-setup`.
 
-6. **Start using the Streamlit UI**
+6. **Ask questions** in the web UI or in the terminal
 
    ```bash
-   streamlit run streamlit_ui.py
+   streamlit run streamlit_ui.py   # web UI
+   python run.py interactive       # terminal
    ```
 
-   Or, for CLI interface:
-
-   ```bash
-   python run.py interactive
-   ```
-
-## Usage Examples
+## Usage
 
 ### Web Interface
 
-Start the Streamlit interface to interact with the agent through a web UI:
+The chat history is saved to `chat_history.pkl` and reloaded at the next start. The sidebar has a button that clears it.
 
-```bash
-streamlit run streamlit_ui.py
-```
+### Interactive Shell
 
-### Command Line Interface
-
-Launch an interactive shell for conversational access to the agent:
-
-```bash
-python run.py interactive
-```
-
-Example session:
-```
-Ask any question about Pine Script v6.
-Type 'clear' to forget the conversation, 'exit' to quit.
-
-> How do I create a simple moving average crossover strategy?
-
-To create a simple moving average crossover strategy in Pine Script v6, you'll need to:
-
-1. Set up your indicator or strategy
-2. Calculate two moving averages of different lengths
-3. Determine crossover conditions
-4. Generate buy/sell signals
-5. Optionally add plotting for visualization
-
-Here's a complete example:
-
-```pine
-//@version=6
-strategy("Simple MA Crossover Strategy", overlay=true)
-
-// Input parameters
-fastLength = input.int(9, "Fast MA Length")
-slowLength = input.int(21, "Slow MA Length")
-
-// Calculate moving averages
-fastMA = ta.sma(close, fastLength)
-slowMA = ta.sma(close, slowLength)
-
-// Determine crossover conditions
-buySignal = ta.crossover(fastMA, slowMA)
-sellSignal = ta.crossunder(fastMA, slowMA)
-
-// Execute strategy
-if (buySignal)
-    strategy.entry("Buy", strategy.long)
-    
-if (sellSignal)
-    strategy.entry("Sell", strategy.short)
-
-// Plot moving averages
-plot(fastMA, "Fast MA", color=color.blue)
-plot(slowMA, "Slow MA", color=color.red)
-
-// Plot buy/sell signals
-plotshape(buySignal, "Buy Signal", shape.triangleup, location.belowbar, color.green, size=size.small)
-plotshape(sellSignal, "Sell Signal", shape.triangledown, location.abovebar, color.red, size=size.small)
-```
-
-Key components explained:
-- We use `ta.sma()` to calculate the simple moving averages
-- `ta.crossover()` and `ta.crossunder()` detect when the fast MA crosses above or below the slow MA
-- `strategy.entry()` executes buy and sell orders when crossovers occur
-- `plot()` and `plotshape()` visualize the MAs and signals on the chart
-
-You can customize this by changing:
-- MA types (SMA, EMA, WMA, etc.)
-- Length parameters
-- Adding additional conditions
-- Adding stop-loss and take-profit levels
-
-> 
-```
+Each answer sees the earlier turns. Type `clear` to forget the conversation and `exit` to quit.
 
 ### Single Query Mode
-
-Use the agent for a one-time query:
 
 ```bash
 python run.py query "How do I calculate RSI in Pine Script?"
@@ -228,19 +136,17 @@ python run.py query "How do I calculate RSI in Pine Script?"
 
 ### Database Inspection
 
-The project includes tools to inspect the vector database:
-
 ```bash
-# Count documents in the database
-python db.py count
+# Validate the schema and count the stored chunks
+python run.py check
 
-# List document titles (first 20)
+# List the first 20 chunks, with their ids
 python db.py list
 
-# View a specific document
+# Print one chunk by its id
 python db.py view 508
 
-# Test search functionality
+# Print the 5 chunks closest to a query by vector
 python db.py search "how to use request.security for different timeframes"
 ```
 
@@ -249,6 +155,8 @@ python db.py search "how to use request.security for different timeframes"
 - **Search**: full-text and vector search with a similarity threshold, merged by rank fusion, then MMR to drop near-duplicates
 - **Chunks**: recursive chunking with overlap, fenced code blocks never split, a header with the context of each chunk, content type and metadata columns
 - **Contextual Retrieval** (optional, `--contextual`): an LLM writes a prefix for each chunk at crawl time
+
+[`docs/retrieval.md`](docs/retrieval.md) follows the pipeline step by step, and [`docs/evaluations.md`](docs/evaluations.md) has the measurements behind the chunk size and the number of chunks.
 
 ### Rebuilding the Index
 
@@ -262,15 +170,16 @@ python crawler.py --clear
 python crawler.py --contextual --clear
 ```
 
----
-
 ## Key Components
 
-- **`agent.py`**: Core agent implementation with RAG capabilities
-- **`crawler.py`**: Documentation crawler and vector database population
-- **`db.py`**: Database schema and connection, plus the commands to set up, inspect and clear it (`python db.py -h`)
-- **`streamlit_ui.py`**: Web-based user interface with persistent chat history
-- **`run.py`**: Command-line interface for a single query, an interactive shell, or a database check
+- **`agent.py`**: the Pydantic AI agent, its `retrieve` tool and the model selection
+- **`rag_utils.py`**: chunking and hybrid search
+- **`crawler.py`**: fetches the documentation, splits it into chunks and stores them with their embeddings
+- **`db.py`**: the database schema and connection, plus the commands to set up, inspect and clear it (`python db.py -h`)
+- **`config.py`**: the settings, read from the environment and `.env`, and the model presets
+- **`run.py`**: the `query`, `interactive` and `check` commands
+- **`streamlit_ui.py`**: the web UI
+- **`tests/`**: the offline tests and the two evaluations, described in [`tests/README.md`](tests/README.md)
 
 ## Advanced Configuration
 
@@ -298,19 +207,20 @@ python run.py interactive --model opus
 python run.py query "Explain ta.sma()" --model "anthropic/claude-sonnet-5.5"
 ```
 
-All presets route through [OpenRouter](https://openrouter.ai/) — add your API key to `.env` as `OPENROUTER_API_KEY`. Without it, the agent falls back to the default OpenAI model.
+All presets route through [OpenRouter](https://openrouter.ai/) — add your API key to `.env` as `OPENROUTER_API_KEY`. Without this key, the agent answers with the default OpenAI model.
 
 ### Settings
 
 Every variable, with its default and what it does, is in [`.env.example`](.env.example). Only `OPENAI_API_KEY` is required.
 
-### Custom Database Connection
+## Troubleshooting
 
-Configure database settings in the `.env` file:
+- **Database status**: `python run.py check` validates the schema and counts the stored chunks.
+- **Docker**: make sure Docker is running and port 54322 is free, or map another port and set it in `DATABASE_URL`.
+- **Database connection**: check `DATABASE_URL` in `.env`.
+- **pgvector**: `python db.py init` creates the `vector` extension and lists the installed ones. It needs a server that has pgvector, such as the image of the Quick Start.
+- **Embeddings**: make sure your OpenAI API key is valid and has quota left.
 
-```
-DATABASE_URL=postgresql://username:password@hostname:port/database
-```
 ## Star History
 
 [![Star History Chart](https://api.star-history.com/svg?repos=faustos88/pydantic-ai-pinescript-expert&type=date&legend=top-left)](https://www.star-history.com/?repos=faustos88%2Fpydantic-ai-pinescript-expert&type=date&legend=top-left)
@@ -321,7 +231,13 @@ DATABASE_URL=postgresql://username:password@hostname:port/database
 
 ## Contributing
 
-Contributions are welcome!
+Issues and pull requests are welcome. Before opening a pull request, run the linter and the offline tests; they make no API calls, so any value works as the key:
+
+```bash
+pip install ".[dev,browser]" ruff==0.16.1
+ruff check .
+OPENAI_API_KEY=sk-dummy pytest tests/
+```
 
 ## Related Projects
 
