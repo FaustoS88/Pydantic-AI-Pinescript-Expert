@@ -250,6 +250,8 @@ python db.py search "how to use request.security for different timeframes"
 - **Chunks**: recursive chunking with overlap, fenced code blocks never split, a header with the context of each chunk, content type and metadata columns
 - **Contextual Retrieval** (optional, `--contextual`): an LLM writes a prefix for each chunk at crawl time
 
+[`docs/retrieval.md`](docs/retrieval.md) follows the pipeline step by step, and [`docs/evaluations.md`](docs/evaluations.md) has the measurements behind the chunk size and the number of chunks.
+
 ### Rebuilding the Index
 
 Both commands fetch over plain HTTP; add `--browser` to render the pages through Crawl4AI.
@@ -261,8 +263,6 @@ python crawler.py --clear
 # Contextual re-crawl (one LLM call per chunk, up to 5 in parallel)
 python crawler.py --contextual --clear
 ```
-
----
 
 ## Key Components
 
