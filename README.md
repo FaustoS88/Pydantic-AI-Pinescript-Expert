@@ -245,10 +245,10 @@ python tests/ragas_eval.py --retrieval baseline --output results/baseline_YYYYMM
 Both commands fetch over plain HTTP; add `--browser` to render the pages through Crawl4AI.
 
 ```bash
-# Standard crawl (no LLM prefix)
+# Standard crawl (no LLM prefix, about 3 minutes)
 python pinescript_crawler.py --clear
 
-# Contextual re-crawl (LLM prefix per chunk — ~$8, ~2h for 4,910 chunks)
+# Contextual re-crawl (LLM prefix per chunk, up to 5 in parallel — ~$8 for 4,910 chunks)
 python pinescript_crawler.py --contextual --clear
 ```
 
