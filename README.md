@@ -21,6 +21,44 @@ A Retrieval-Augmented Generation (RAG) AI Agent built with Pydantic AI that serv
 - **Persistent Chat History**: Remember conversation context in the Streamlit UI
 - **Extensive API**: Integrate with other systems using the Pydantic AI based architecture
 
+## Evaluation
+
+### New Pine Script features
+
+[`tests/new_features_eval.py`](tests/new_features_eval.py) asks the model 31 questions, each about one feature of the Pine Script release notes from November 2024 to November 2026, five times with the retrieved documents and five times without.
+
+| Right answers | Without documents | With documents |
+|---------------|-------------------|----------------|
+| Round 1 | 21 of 31 | 27 of 31 |
+| Round 2 | 16 of 31 | 29 of 31 |
+| Round 3 | 18 of 31 | 28 of 31 |
+| Round 4 | 19 of 31 | 28 of 31 |
+| Round 5 | 19 of 31 | 27 of 31 |
+| Right in most rounds | 19 of 31 | 28 of 31 |
+| Released in 2024, all rounds | 34 of 35 | 35 of 35 |
+| Released in 2025, all rounds | 39 of 45 | 43 of 45 |
+| Released in 2026, all rounds | 20 of 75 | 61 of 75 |
+
+The columns are close on the features of 2024 and 2025 and differ on those of 2026. The questions come from release notes that the index holds, so the table is about new features, not about Pine Script code in general.
+
+Measured on 2 December 2026 with `python tests/new_features_eval.py --rounds 5`, on an index built with step 5 of the [Quick Start](#quick-start), with the default settings and `gpt-6-luna` as answer model. An answer is right when its script contains the feature, found with a regular expression; no script is compiled.
+
+### RAGAS
+
+[RAGAS](https://docs.ragas.io/) scores the answers to the 40 questions of [`tests/ragas_testset.json`](tests/ragas_testset.json), ten for each category: function lookup, conceptual, code generation and complex multi-concept.
+
+| Retrieval | Faithfulness | Context Relevance | Command |
+|-----------|--------------|-------------------|---------|
+| Vector search, 8 chunks | 0.3979 | 0.8125 | `python tests/ragas_eval.py --retrieval baseline` |
+| Hybrid search, 15 chunks, as in the agent | 0.4211 | 0.8562 | `python tests/ragas_eval.py --retrieval tier1` |
+
+Measured on the same day and index, one run per row, with `gpt-6-luna` as answer model and as judge.
+
+- **Context Relevance** says whether the retrieved chunks are about the question. Hybrid search scores higher in this run.
+- **Faithfulness** is the share of the statements in an answer that the retrieved chunks support. The judge also counts the choices of a script, such as a length or a plot color, and no document states those: with hybrid search the command prints 0.67 for the conceptual questions and 0.30 for code generation. Faithfulness does not measure whether the code is right, and on it the two rows are too close to rank.
+
+In both tables each answer is one direct call to the model, with the agent's instructions and, in all but the column without documents, the retrieved chunks in the message. [`tests/README.md`](tests/README.md) has the steps to rerun them.
+
 ## Screenshots
 
 <table>
@@ -206,43 +244,13 @@ python db.py view 508
 python db.py search "how to use request.security for different timeframes"
 ```
 
-## RAG Pipeline — Evaluation Results
+## Retrieval Pipeline
 
-The retrieval pipeline has been systematically improved across two tiers and measured with
-[RAGAS](https://docs.ragas.io/) (40-question test set, categories: function lookup, conceptual,
-code generation, complex multi-concept).
+- **Search**: full-text and vector search with a similarity threshold, merged by rank fusion, then MMR to drop near-duplicates
+- **Chunks**: recursive chunking with overlap, fenced code blocks never split, a header with the context of each chunk, content type and metadata columns
+- **Contextual Retrieval** (optional, `--contextual`): an LLM writes a prefix for each chunk at crawl time
 
-| Pipeline | Faithfulness | Context Relevance | vs Baseline |
-|----------|-------------|-------------------|-------------|
-| Baseline (flat chunks, L2 search) | 0.779 | n/a | — |
-| **Tier 1** (hybrid search, MMR, recursive chunking) | 0.774 | — | -0.6% |
-| **Tier 2** (+ Anthropic Contextual Retrieval) | **0.833** | **0.919** | **+6.9%** |
-
-The table was measured with `gpt-4.1-mini` as answer model and judge. New runs use `gpt-6-luna` for both, with the agent's instructions except the line about the `retrieve` tool, so their scores are not comparable with these.
-
-**Code generation improved from 0.51 → 0.64 (+21%)** with Tier 2. Context Relevance 0.919 means
-the retriever finds the right chunks 92% of the time — the remaining gap is a content problem
-(docs lack complete strategy templates), not a retrieval problem.
-
-**Tier 1 improvements** ([docs](docs/RAG_IMPROVEMENTS.md)):
-hybrid full-text + vector search, similarity threshold, recursive chunking with overlap, MMR deduplication, contextual chunk headers
-
-**Tier 2 improvements** ([docs](docs/RAG_IMPROVEMENTS_TIER2.md)):
-code-aware chunking (fenced blocks never split), Anthropic Contextual Retrieval (LLM prefix per chunk at crawl time), content type detection, metadata columns
-
-**Evaluation details:** [Tier 1](docs/ragas_tier1_comparison.md) | [Tier 2](docs/ragas_tier2_comparison.md)
-
-### Running RAGAS Evaluation
-
-```bash
-# Tier 1 retrieval (hybrid + MMR)
-python tests/ragas_eval.py --retrieval tier1 --output results/tier1_YYYYMMDD.json
-
-# Baseline retrieval (L2 only)
-python tests/ragas_eval.py --retrieval baseline --output results/baseline_YYYYMMDD.json
-```
-
-### Running the Contextual Re-Crawl (Tier 2 activation)
+### Rebuilding the Index
 
 Both commands fetch over plain HTTP; add `--browser` to render the pages through Crawl4AI.
 
