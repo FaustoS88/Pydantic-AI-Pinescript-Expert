@@ -164,6 +164,28 @@ class TestReferences:
 
 
 # ---------------------------------------------------------------------------
+# run_agent() — a whole run, with TestModel and a fake search.
+# ---------------------------------------------------------------------------
+
+
+class TestRunAgent:
+    async def test_answers_from_the_retrieved_docs(self) -> None:
+        doc = _doc("https://docs.tv/plot", "plot()", "Plots a line on the chart.")
+
+        # TestModel calls the retrieve tool once, then answers with what the tool returned
+        with (
+            patch("agent.resolve_model", return_value=TestModel()),
+            patch("agent.database_connect"),
+            patch("agent.hybrid_retrieve", AsyncMock(return_value=[doc])) as search,
+        ):
+            result = await run_agent("How do I plot a line?")
+
+        search.assert_awaited_once()
+        assert "Plots a line on the chart." in result.output
+        assert references(result) == 1
+
+
+# ---------------------------------------------------------------------------
 # Agent wiring — the tool is registered on the Capability, and the output is text.
 # ---------------------------------------------------------------------------
 
