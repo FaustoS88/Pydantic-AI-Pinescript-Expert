@@ -266,11 +266,14 @@ python crawler.py --contextual --clear
 
 ## Key Components
 
-- **`agent.py`**: Core agent implementation with RAG capabilities
-- **`crawler.py`**: Documentation crawler and vector database population
-- **`db.py`**: Database schema and connection, plus the commands to set up, inspect and clear it (`python db.py -h`)
-- **`streamlit_ui.py`**: Web-based user interface with persistent chat history
-- **`run.py`**: Command-line interface for a single query, an interactive shell, or a database check
+- **`agent.py`**: the Pydantic AI agent, its `retrieve` tool and the model selection
+- **`rag_utils.py`**: chunking and hybrid search
+- **`crawler.py`**: fetches the documentation, splits it into chunks and stores them with their embeddings
+- **`db.py`**: the database schema and connection, plus the commands to set up, inspect and clear it (`python db.py -h`)
+- **`config.py`**: the settings, read from the environment and `.env`, and the model presets
+- **`run.py`**: the `query`, `interactive` and `check` commands
+- **`streamlit_ui.py`**: the web UI
+- **`tests/`**: the offline tests and the two evaluations, described in [`tests/README.md`](tests/README.md)
 
 ## Advanced Configuration
 
@@ -298,19 +301,20 @@ python run.py interactive --model opus
 python run.py query "Explain ta.sma()" --model "anthropic/claude-sonnet-5.5"
 ```
 
-All presets route through [OpenRouter](https://openrouter.ai/) — add your API key to `.env` as `OPENROUTER_API_KEY`. Without it, the agent falls back to the default OpenAI model.
+All presets route through [OpenRouter](https://openrouter.ai/) — add your API key to `.env` as `OPENROUTER_API_KEY`. Without this key, the agent answers with the default OpenAI model.
 
 ### Settings
 
 Every variable, with its default and what it does, is in [`.env.example`](.env.example). Only `OPENAI_API_KEY` is required.
 
-### Custom Database Connection
+## Troubleshooting
 
-Configure database settings in the `.env` file:
+- **Database status**: `python run.py check` validates the schema and counts the stored chunks.
+- **Docker**: make sure Docker is running and port 54322 is free, or map another port and set it in `DATABASE_URL`.
+- **Database connection**: check `DATABASE_URL` in `.env`.
+- **pgvector**: `python db.py init` creates the `vector` extension and lists the installed ones. It needs a server that has pgvector, such as the image of the Quick Start.
+- **Embeddings**: make sure your OpenAI API key is valid and has quota left.
 
-```
-DATABASE_URL=postgresql://username:password@hostname:port/database
-```
 ## Star History
 
 [![Star History Chart](https://api.star-history.com/svg?repos=faustos88/pydantic-ai-pinescript-expert&type=date&legend=top-left)](https://www.star-history.com/?repos=faustos88%2Fpydantic-ai-pinescript-expert&type=date&legend=top-left)
