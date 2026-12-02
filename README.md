@@ -300,34 +300,9 @@ python run.py query "Explain ta.sma()" --model "anthropic/claude-sonnet-5.5"
 
 All presets route through [OpenRouter](https://openrouter.ai/) — add your API key to `.env` as `OPENROUTER_API_KEY`. Without it, the agent falls back to the default OpenAI model.
 
-### Environment Variables
+### Settings
 
-Copy `.env.example` to `.env` and fill in your keys. A variable can also come from the environment, and when it is set in both places the environment wins. Only `OPENAI_API_KEY` is required, and the `DATABASE_URL` default matches the Docker command in the Quick Start.
-
-| Variable | Default | What it does |
-|----------|---------|--------------|
-| `OPENAI_API_KEY` | none, required | Embeddings, and the answers when `OPENROUTER_API_KEY` is not set |
-| `OPENROUTER_API_KEY` | not set | Sends the answers through OpenRouter; `--model` presets and `--contextual` need it |
-| `DATABASE_URL` | `postgresql://postgres:postgres@localhost:54322/postgres` | pgvector database |
-| `PINESCRIPT_MODEL` | `openai:gpt-6-luna` | Answer model without `OPENROUTER_API_KEY` |
-| `OPENROUTER_MODEL` | `openai/gpt-6-luna` | Answer model with `OPENROUTER_API_KEY` and no `--model` |
-| `OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` | OpenRouter endpoint |
-| `PINESCRIPT_TEMPERATURE` | not set | Answer temperature, for models that take one |
-| `PINESCRIPT_MAX_TOKENS` | `4000` | Maximum output tokens per model request, reasoning included |
-| `PINESCRIPT_THINKING_EFFORT` | `low` | Reasoning effort: `low`, `medium` or `high` |
-| `PINESCRIPT_EMBEDDING_MODEL` | `text-embedding-3-small` | OpenAI embedding model for the chunks and the questions, see below |
-| `PINESCRIPT_RETRIEVAL_CANDIDATES` | `15` | Chunks fetched per search by vector similarity, plus up to the same number of full-text matches |
-| `PINESCRIPT_SIMILARITY_THRESHOLD` | `0.3` | Minimum cosine similarity of a fetched chunk |
-| `PINESCRIPT_HYBRID_ALPHA` | `0.5` | Vector vs full-text weight in the rank fusion (1.0 = vector only) |
-| `PINESCRIPT_RERANK_TOP_N` | `15` | Chunks given to the agent per search |
-| `PINESCRIPT_MMR_LAMBDA` | `0.7` | Relevance vs diversity when picking them (1.0 = relevance only) |
-| `PINESCRIPT_CHUNK_SIZE` | `1000` | Chunk size in characters when crawling |
-| `PINESCRIPT_CHUNK_OVERLAP` | `100` | Characters shared by neighbouring chunks when crawling |
-| `PINESCRIPT_CONTEXTUAL_MODEL` | `openai/gpt-6-luna` | OpenRouter model that writes each chunk's context with `--contextual`, reasoning off |
-| `PINESCRIPT_MAX_PAGE_CONTEXT_CHARS` | `8000` | Page characters sent with each chunk with `--contextual` |
-| `PINESCRIPT_VECTOR_SEARCH_LIMIT` | `8` | Results of `tests/ragas_eval.py --retrieval baseline`; the agent does not use it |
-
-`PINESCRIPT_EMBEDDING_MODEL` must return 1536 dimensions, the size of the `embedding` column in `db.py`, so a model with another size fails until that column changes. Above 2,000 dimensions, as with `text-embedding-3-large` (3,072), the HNSW index there has to change too, because pgvector indexes `vector` columns up to 2,000 dimensions. The stored chunks and the questions must come from the same model: after changing it, empty the table with `python db.py clear` and crawl again.
+Every variable, with its default and what it does, is in [`.env.example`](.env.example). Only `OPENAI_API_KEY` is required.
 
 ### Custom Database Connection
 
