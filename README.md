@@ -122,7 +122,7 @@ docker run --name pinescript-pgvector \
    python pinescript_crawler.py
    ```
 
-   The crawler fetches the pages over plain HTTP. With `--browser` it renders them in a headless browser through Crawl4AI instead: install it with `pip install ".[browser]"`, then download its browser once with `crawl4ai-setup`. Code examples keep their line breaks only with `--browser`; over plain HTTP each one comes out on a single line.
+   The crawler fetches the pages over plain HTTP. With `--browser` it renders them in a headless browser through Crawl4AI instead: install it with `pip install ".[browser]"`, then download its browser once with `crawl4ai-setup`.
 
 6. **Start using the Streamlit UI**
 
