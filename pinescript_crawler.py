@@ -10,7 +10,7 @@ Usage:
 
     # Contextual crawl (code-aware split + LLM prefix per chunk):
     python pinescript_crawler.py --contextual [--browser] [--clear]
-    # Cost: ~$5-10 (1 LLM call per chunk via OpenRouter)
+    # Cost: 1 LLM call per chunk via OpenRouter
 
 --clear deletes the rows this crawl did not write, only after every page and chunk is stored.
 The script exits 1 when a page or chunk fails, or when nothing is stored.

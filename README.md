@@ -248,7 +248,7 @@ Both commands fetch over plain HTTP; add `--browser` to render the pages through
 # Standard crawl (no LLM prefix, about 3 minutes)
 python pinescript_crawler.py --clear
 
-# Contextual re-crawl (LLM prefix per chunk, up to 5 in parallel — ~$8 for 4,910 chunks)
+# Contextual re-crawl (one LLM call per chunk, up to 5 in parallel)
 python pinescript_crawler.py --contextual --clear
 ```
 
@@ -311,7 +311,7 @@ Copy `.env.example` to `.env` and fill in your keys. A variable can also come fr
 | `PINESCRIPT_MMR_LAMBDA` | `0.7` | Relevance vs diversity when picking them (1.0 = relevance only) |
 | `PINESCRIPT_CHUNK_SIZE` | `1000` | Chunk size in characters when crawling |
 | `PINESCRIPT_CHUNK_OVERLAP` | `100` | Characters shared by neighbouring chunks when crawling |
-| `PINESCRIPT_CONTEXTUAL_MODEL` | `openai/gpt-4.1-mini` | OpenRouter model that writes each chunk's context with `--contextual` |
+| `PINESCRIPT_CONTEXTUAL_MODEL` | `openai/gpt-6-luna` | OpenRouter model that writes each chunk's context with `--contextual`, reasoning off |
 | `PINESCRIPT_MAX_PAGE_CONTEXT_CHARS` | `8000` | Page characters sent with each chunk with `--contextual` |
 | `PINESCRIPT_VECTOR_SEARCH_LIMIT` | `8` | Results of `tests/ragas_eval.py --retrieval baseline`; the agent does not use it |
 

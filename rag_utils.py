@@ -528,7 +528,7 @@ async def generate_contextual_prefix(
         chunk: The chunk text to contextualise (first 600 chars used in prompt).
         page_title: Title of the source page.
         full_page_content: Full page markdown (truncated to MAX_PAGE_CONTEXT_CHARS).
-        openai_client: AsyncOpenAI-compatible client (any OpenAI-compatible API).
+        openai_client: AsyncOpenAI client for OpenRouter.
         model: LLM model to use for prefix generation.
 
     Returns:
@@ -549,7 +549,7 @@ async def generate_contextual_prefix(
         model=model,
         messages=[{"role": "user", "content": prompt}],
         max_tokens=120,
-        temperature=0.1,
+        extra_body={"reasoning": {"effort": "none"}},
     )
     prefix = resp.choices[0].message.content.strip()
     return prefix if prefix else page_title

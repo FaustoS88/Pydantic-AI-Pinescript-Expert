@@ -58,7 +58,7 @@ CHUNK_OVERLAP = int(os.getenv("PINESCRIPT_CHUNK_OVERLAP", "100"))
 # ---------------------------------------------------------------------------
 
 # LLM model for generating contextual prefixes (any OpenRouter-compatible ID)
-CONTEXTUAL_MODEL: str = os.getenv("PINESCRIPT_CONTEXTUAL_MODEL", "openai/gpt-4.1-mini")
+CONTEXTUAL_MODEL: str = os.getenv("PINESCRIPT_CONTEXTUAL_MODEL", "openai/gpt-6-luna")
 
 # Max characters from the source page fed to the LLM for context
 MAX_PAGE_CONTEXT_CHARS: int = int(os.getenv("PINESCRIPT_MAX_PAGE_CONTEXT_CHARS", "8000"))

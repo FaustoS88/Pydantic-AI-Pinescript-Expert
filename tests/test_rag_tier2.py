@@ -2,7 +2,7 @@
 
 Covers:
 - code_aware_split: 10 tests
-- generate_contextual_prefix: 4 tests (mocked LLM)
+- generate_contextual_prefix: 5 tests (mocked LLM)
 - detect_content_type: 4 tests
 - DB schema Tier 2 columns: 5 tests
 """
@@ -153,11 +153,21 @@ class TestGenerateContextualPrefix:
             page_title="Technical Analysis",
             full_page_content="Full page about ta functions...",
             openai_client=client,
-            model="openai/gpt-4.1-mini",
+            model="openai/gpt-6-luna",
         )
         assert result == expected
         assert isinstance(result, str)
         assert len(result) > 0
+
+    async def test_default_model_writes_without_reasoning(self):
+        """The 120 tokens are for the sentence, so reasoning is off."""
+        client = self._make_mock_client("A sentence.")
+        await generate_contextual_prefix("chunk", "Title", "Page", client)
+
+        request = client.chat.completions.create.call_args.kwargs
+        assert request["model"] == "openai/gpt-6-luna"
+        assert request["extra_body"] == {"reasoning": {"effort": "none"}}
+        assert "temperature" not in request
 
     @pytest.mark.asyncio
     async def test_truncates_large_page_content(self):
