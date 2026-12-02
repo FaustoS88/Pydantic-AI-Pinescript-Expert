@@ -1,147 +1,100 @@
-# RAGAS Evaluation — PineScript Expert
+# Evaluation
 
-Measures RAG quality (faithfulness, answer relevancy, context precision) using the
-[RAGAS](https://docs.ragas.io/) framework as an LLM-as-judge.
+Two scripts measure the Expert against a real database and real models. The offline tests (`pytest`) need neither.
+
+| Script | What it measures |
+|--------|------------------|
+| `ragas_eval.py` | Faithfulness and Context Relevance of 40 answers, scored by [RAGAS](https://docs.ragas.io/) |
+| `new_features_eval.py` | Right answers on 31 recent Pine Script features, with and without the retrieved documents |
 
 ---
 
 ## Prerequisites
 
-### 1. Python dependencies
+1. The database of the [Quick Start](../README.md#quick-start), steps 1 to 5. Both scripts read `DATABASE_URL`, from the `.env` file or the environment, with the same default as the app.
+2. The two keys in the same `.env`: `OPENAI_API_KEY`, a key of OpenAI itself, for the embeddings and the RAGAS judge, and `OPENROUTER_API_KEY` for the answers.
+3. RAGAS, for `ragas_eval.py` only. The table in the README was measured with these versions on Python 3.12:
 
-```bash
-pip install ragas datasets langchain-openai
-```
+   ```bash
+   pip install "ragas==0.4.4" "langchain-openai==1.8.5"
+   ```
 
-RAGAS requires:
-- `ragas` — evaluation framework
-- `datasets` — HuggingFace data structures used internally by RAGAS
-- `langchain-openai` — RAGAS uses LangChain's OpenAI wrapper for judge LLM calls
-
-### 2. API keys
-
-```bash
-# Real OpenAI key (NOT OpenRouter) — used for embeddings AND RAGAS judge calls
-export OPENAI_API_KEY=sk-...
-
-# Optional: OpenRouter key for the generation model
-export OPENROUTER_API_KEY=sk-or-...
-```
-
-### 3. Database connection
-
-The evaluation connects to the `pinescript_docs` PostgreSQL/pgvector database.
-
-**Option A — VPS SSH tunnel (recommended for baseline):**
-
-```bash
-# Open tunnel in a separate terminal and leave it running
-ssh -L 5433:localhost:55432 root@<your-vps-host>
-
-# Then set DATABASE_URL in your shell
-export DATABASE_URL=postgresql://<user>:<password>@localhost:5433/<dbname>
-```
-
-**Option B — Local Docker:**
-
-```bash
-docker run -d --name pinescript-db \
-  -e POSTGRES_USER=pine_user \
-  -e POSTGRES_PASSWORD=pine_pass \
-  -e POSTGRES_DB=pinescript_docs \
-  -p 5433:5432 \
-  pgvector/pgvector:pg16
-
-export DATABASE_URL=postgresql://pine_user:pine_pass@localhost:5433/pinescript_docs
-
-# Populate with the crawler (if empty)
-python pinescript_crawler.py
-```
+Run the commands below from the project root.
 
 ---
 
-## Running the evaluation
+## RAGAS
 
 ```bash
-# From project root
-python tests/ragas_eval.py
-
-# With a custom output path
-python tests/ragas_eval.py --output results/baseline_20260306.json
+python tests/ragas_eval.py --retrieval baseline
+python tests/ragas_eval.py --retrieval tier1
 ```
 
-The harness will:
-1. Load the 40 questions from `tests/ragas_testset.json`
-2. For each question: embed → vector search → retrieve top-8 context chunks
-3. Call the agent to generate an answer using those contexts
-4. Pass questions + answers + contexts to RAGAS `evaluate()`
-5. Print a summary report and save full JSON to `results/`
+| `--retrieval` | Search | Chunks per question |
+|---------------|--------|---------------------|
+| `baseline` (default) | Vector search, L2 distance, no threshold | 8 |
+| `tier1` | Hybrid vector and full-text search, similarity threshold, rank fusion, MMR: the search of the agent | 15 |
 
-**Expected runtime:** ~10–20 minutes for 40 questions (LLM calls + RAGAS judge calls).
+For each question of `ragas_testset.json` the script embeds the question, retrieves the chunks, and writes the answer with one direct call to the model: the agent's instructions, the chunks and the question, with no tool calls. RAGAS then scores all the answers. Both models are `gpt-6-luna`; `OPENROUTER_MODEL` changes the answer model and `JUDGE_MODEL` in the script changes the judge.
 
-**Expected cost:** ~$0.50 per full run (RAGAS judge calls via OpenAI).
+The two commands together take less than half an hour and cost less than a dollar.
 
----
+### Reading the scores
 
-## Interpreting results
+| Metric | What it measures |
+|--------|------------------|
+| **Faithfulness** | Share of the statements in the answer that the retrieved chunks support |
+| **Context Relevance (NV)** | Whether the retrieved chunks are about the question |
 
-| Metric | What it measures | Target |
-|--------|-----------------|--------|
-| **Faithfulness** | Is the answer grounded in the retrieved context? (no hallucination) | > 0.85 |
-| **Answer Relevancy** | Does the answer actually address the question? | > 0.80 |
-| **Context Precision** | Were the retrieved chunks relevant to the question? | > 0.90 |
+Both go from 0 to 1. On code questions Faithfulness counts the choices of the script (a length, a color, a threshold) as statements, and the chunks cannot support them, so a right script can score low. A low Context Relevance says that the search returns chunks about something else.
 
-Score range: 0.0 – 1.0 (higher is better).
+| Category | Questions about |
+|----------|-----------------|
+| `function_lookup` | One function |
+| `conceptual` | Language concepts and types |
+| `code_generation` | A script to write |
+| `complex` | Several topics together |
 
-### Categories
+### Results file
 
-| Category | Description | Expected difficulty |
-|----------|-------------|-------------------|
-| `function_lookup` | Direct questions about specific functions | Easiest — exact match |
-| `conceptual` | Language concepts and types | Medium |
-| `code_generation` | Questions requiring code synthesis | Hard |
-| `complex` | Multi-hop questions combining multiple topics | Hardest |
-
-### Low scores indicate
-
-- **Low Faithfulness** → Agent is hallucinating beyond retrieved context
-- **Low Context Precision** → Vector search is returning irrelevant chunks (embedding or chunking issue)
-- **Low Answer Relevancy** → Answer is off-topic or too generic (LLM or prompt issue)
-
----
-
-## Test question set
-
-`tests/ragas_testset.json` contains 40 questions:
-- 10 function lookups (`ta.ema()`, `ta.rsi()`, `strategy.entry()`, etc.)
-- 10 conceptual (`series vs simple types`, `var vs varip`, `na handling`, etc.)
-- 10 code generation (RSI indicator, MACD strategy, ATR stop loss, etc.)
-- 10 complex/multi-hop (multi-timeframe, risk management, v5→v6 differences, etc.)
-
----
-
-## Results files
-
-Results are saved to `results/` (gitignored). Each run produces a JSON file:
-
-```
-results/
-├── baseline_20260306.json    # before any RAG improvements
-├── headers_20260307.json     # after adding contextual chunk headers
-├── hybrid_20260307.json      # after adding BM25 hybrid search
-└── ...
-```
-
-The JSON structure:
+The report goes to the terminal and to `results/` (gitignored), in `<retrieval>_YYYYMMDD.json` unless `--output` names another file:
 
 ```json
 {
-  "meta": { "date": "...", "questions": 40, "embedding_model": "...", ... },
+  "meta": {
+    "date": "...", "questions": 40, "embedding_model": "...", "retrieval_limit": 15,
+    "retrieval_method": "...", "generation_model": "...", "judge_model": "...", "db_url": "..."
+  },
   "results": {
-    "overall": { "faithfulness": 0.xx, "answer_relevancy": 0.xx, "context_precision": 0.xx },
-    "by_category": { "function_lookup": { ... }, ... },
-    "worst_performers": [ ... ],
-    "per_question": [ { "question": "...", "answer": "...", "faithfulness": 0.xx, ... } ]
+    "overall": { "faithfulness": 0.0, "nv_context_relevance": 0.0 },
+    "by_category": { "function_lookup": { "faithfulness": 0.0, "nv_context_relevance": 0.0 } },
+    "worst_performers": [ { "question": "...", "faithfulness": 0.0, "context_precision": 0.0 } ],
+    "per_question": [
+      {
+        "id": 1, "question": "...", "category": "...", "answer": "...", "num_contexts": 15,
+        "faithfulness": 0.0, "nv_context_relevance": 0.0
+      }
+    ]
   }
 }
 ```
+
+`worst_performers` holds the five lowest Context Relevance scores, under the key `context_precision`.
+
+---
+
+## New features
+
+```bash
+python tests/new_features_eval.py
+```
+
+Each question of `new_features_testset.json` is about one feature of the Pine Script release notes, with the month it came out (`released`), the regular expression that finds the feature in a script (`pattern`) and a short script that has it (`accepted`). The script retrieves the chunks once per question with the search of the agent, then asks the model each question three times with them and three times without, through the same direct call as above. `--rounds` changes how many times; the table in the [README](../README.md#new-pine-script-features) comes from `--rounds 5`.
+
+An answer is right when its first Pine script, comments excluded, matches the pattern. The scripts are not compiled, so a right answer can still hold another error.
+
+The questions age: when a new model has learned these features, the column without documents rises, and newer features have to take their place.
+
+The output ends with the right answers per round, in most rounds, and per release year. The answers go to `results/new_features_YYYYMMDD.json`. If a request keeps failing the run stops and the file holds the answers received until then.
+
+`pytest tests/test_new_features_eval.py` checks every pattern against its `accepted` script, without requests.

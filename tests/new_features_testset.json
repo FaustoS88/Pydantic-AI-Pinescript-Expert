@@ -1,0 +1,219 @@
+[
+  {
+    "id": 1,
+    "released": "2024-11",
+    "question": "Use the built-in feature made for it. Write an indicator that plots the second to last element of an array of the last 20 closes, by indexing from the end of the array inside array.get(), without array.size() and without subtracting.",
+    "pattern": "\\bget\\(\\s*(?:(?:id\\s*=\\s*)?\\w+\\s*,\\s*)?(?:index\\s*=\\s*)?-\\s*2\\s*\\)",
+    "accepted": "//@version=6\nindicator(\"t\")\nvar a = array.new<float>()\nplot(array.get(a, -2))"
+  },
+  {
+    "id": 2,
+    "released": "2024-11",
+    "question": "Use the built-in feature made for it. Write an indicator that places a label with bold and italic text on the last bar.",
+    "pattern": "text\\.format_bold(?=[\\s\\S]*text\\.format_italic)|text\\.format_italic(?=[\\s\\S]*text\\.format_bold)",
+    "accepted": "//@version=6\nindicator(\"t\")\nlabel.new(bar_index, high, \"x\", text_formatting = text.format_bold + text.format_italic)"
+  },
+  {
+    "id": 3,
+    "released": "2024-11",
+    "question": "Use the built-in feature made for it. Write an indicator that places a label on the last bar whose text has the size of exactly 18 typographic points, given as a number.",
+    "pattern": "\\bsize\\s*=\\s*18\\b|\\bset_size\\([^()]*\\b18\\b",
+    "accepted": "//@version=6\nindicator(\"t\")\nlabel.new(bar_index, high, \"x\", size = 18)"
+  },
+  {
+    "id": 4,
+    "released": "2024-11",
+    "question": "Use the built-in feature made for it. Write a strategy that shows in a label the trade index of the earliest closed trade that was not trimmed from the trade list.",
+    "pattern": "strategy\\.closedtrades\\.first_index",
+    "accepted": "//@version=6\nstrategy(\"t\")\nlabel.new(bar_index, high, str.tostring(strategy.closedtrades.first_index))"
+  },
+  {
+    "id": 5,
+    "released": "2024-11",
+    "question": "Use the built-in feature made for it. Write an indicator that shows in a label the smallest number of contracts or shares that the exchange allows to trade for the current symbol.",
+    "pattern": "syminfo\\.mincontract",
+    "accepted": "//@version=6\nindicator(\"t\")\nlabel.new(bar_index, high, str.tostring(syminfo.mincontract))"
+  },
+  {
+    "id": 6,
+    "released": "2024-11",
+    "question": "Use the built-in feature made for it. Write an indicator that requests the daily close of NASDAQ:AAPL and, inside the requested expression, reads the timeframe of the main chart, not the one of the request.",
+    "pattern": "timeframe\\.main_period",
+    "accepted": "//@version=6\nindicator(\"t\")\nx = request.security(\"NASDAQ:AAPL\", \"1D\", str.length(timeframe.main_period))\nplot(x)"
+  },
+  {
+    "id": 7,
+    "released": "2024-11",
+    "question": "Use the built-in feature made for it. Write an indicator that requests the close of three symbols, held in an array, with one request.security() call inside a loop.",
+    "pattern": "^\\s*for\\b[^\\n]*\\n(?:[ \\t]*\\n|[ \\t]+[^\\n]*\\n)*?[ \\t]+[^\\n]*request\\.security\\(",
+    "accepted": "//@version=6\nindicator(\"t\")\nvar s = array.from(\"A\", \"B\", \"C\")\nfor t in s\n    float c = request.security(t, \"1D\", close)\nplot(close)"
+  },
+  {
+    "id": 8,
+    "released": "2025-02",
+    "question": "Use the built-in feature made for it. Write an indicator for the 1T timeframe that plots the highest price a buyer is bidding and the lowest price a seller is asking in real time.",
+    "pattern": "\\bbid\\b(?!\\w*\\s*=)(?=[\\s\\S]*\\bask\\b(?!\\w*\\s*=))|\\bask\\b(?!\\w*\\s*=)(?=[\\s\\S]*\\bbid\\b(?!\\w*\\s*=))",
+    "accepted": "//@version=6\nindicator(\"t\")\nplot(bid)\nplot(ask)"
+  },
+  {
+    "id": 9,
+    "released": "2025-03",
+    "question": "Use the built-in feature made for it. Write an indicator that draws one box with box.new() and changes its left and right borders to UNIX timestamps in one call to a setter function.",
+    "pattern": "\\bset_xloc\\s*\\(",
+    "accepted": "//@version=6\nindicator(\"t\")\nb = box.new(bar_index, high, bar_index + 1, low)\nbox.set_xloc(b, time, time + 1000, xloc.bar_time)"
+  },
+  {
+    "id": 10,
+    "released": "2025-04",
+    "question": "Use the built-in feature made for it. Write an indicator that plots the close of a Renko chart whose brick size is 1% of the last trading price.",
+    "pattern": "PercentageLTP",
+    "accepted": "//@version=6\nindicator(\"t\")\nt = ticker.renko(syminfo.tickerid, \"PercentageLTP\", 1)\nplot(request.security(t, \"1D\", close))"
+  },
+  {
+    "id": 11,
+    "released": "2025-06",
+    "question": "Use the built-in feature made for it. Write a Pine library that exports a constant float called GOLDEN_RATIO, so that scripts that import it can read it.",
+    "pattern": "^\\s*export\\s+const\\b",
+    "accepted": "//@version=6\nlibrary(\"L\")\nexport const float GOLDEN_RATIO = 1.618"
+  },
+  {
+    "id": 12,
+    "released": "2025-07",
+    "question": "Use the built-in feature made for it. Write an indicator where a checkbox turns smoothing on, and the smoothing length input is grayed out in the settings while the checkbox is off.",
+    "pattern": "\\binput[\\w.]*\\((?:[^()]|\\([^()]*\\))*\\bactive\\s*=",
+    "accepted": "//@version=6\nindicator(\"t\")\non = input.bool(true, \"a\")\nn = input.int(5, \"b\", active = on)\nplot(close)"
+  },
+  {
+    "id": 13,
+    "released": "2025-07",
+    "question": "Use the built-in feature made for it. Write an indicator that shows in a label the ticker identifier of the underlying contract of the continuous futures symbol on the chart.",
+    "pattern": "syminfo\\.current_contract",
+    "accepted": "//@version=6\nindicator(\"t\")\nlabel.new(bar_index, high, syminfo.current_contract)"
+  },
+  {
+    "id": 14,
+    "released": "2025-09",
+    "question": "Use the built-in feature made for it. Write an indicator that plots the 50-bar SMA as a dashed line and the 200-bar SMA as a dotted line.",
+    "pattern": "plot\\.linestyle_dashed(?=[\\s\\S]*plot\\.linestyle_dotted)|plot\\.linestyle_dotted(?=[\\s\\S]*plot\\.linestyle_dashed)",
+    "accepted": "//@version=6\nindicator(\"t\")\nplot(ta.sma(close, 50), linestyle = plot.linestyle_dashed)\nplot(ta.sma(close, 200), linestyle = plot.linestyle_dotted)"
+  },
+  {
+    "id": 15,
+    "released": "2025-10",
+    "question": "Use the built-in feature made for it. Write an indicator that plots the opening time of the monthly bar that is three monthly bars back, with the time() function and an offset counted in monthly bars.",
+    "pattern": "timeframe_bars_back\\s*=",
+    "accepted": "//@version=6\nindicator(\"t\")\nplot(time(\"1M\", timeframe_bars_back = 3))"
+  },
+  {
+    "id": 16,
+    "released": "2025-11",
+    "question": "Use the built-in feature made for it. Write an indicator that shows in a label the 12-character international securities identification number of the current symbol.",
+    "pattern": "syminfo\\.isin",
+    "accepted": "//@version=6\nindicator(\"t\")\nlabel.new(bar_index, high, syminfo.isin)"
+  },
+  {
+    "id": 17,
+    "released": "2026-01",
+    "question": "Use the built-in feature made for it. Write an indicator that plots the volume delta of each bar from the footprint data of the chart.",
+    "pattern": "request\\.footprint\\s*\\((?=[\\s\\S]*\\.delta\\s*\\()",
+    "accepted": "//@version=6\nindicator(\"t\")\nf = request.footprint(10)\nplot(footprint.delta(f))"
+  },
+  {
+    "id": 18,
+    "released": "2026-01",
+    "question": "Use the built-in feature made for it. Write an indicator that plots, for each bar, the price level of the footprint row with the most volume (the point of control), from the footprint data.",
+    "pattern": "request\\.footprint\\s*\\((?=[\\s\\S]*\\.poc\\s*\\()(?=[\\s\\S]*(up_price|down_price))|\\.poc\\s*\\((?=[\\s\\S]*(up_price|down_price))",
+    "accepted": "//@version=6\nindicator(\"t\")\nf = request.footprint(10)\nr = footprint.poc(f)\nplot(volume_row.up_price(r))"
+  },
+  {
+    "id": 19,
+    "released": "2026-01",
+    "question": "Use the built-in feature made for it. Write an indicator that plots the upper and lower bound of the value area of each bar from the footprint data.",
+    "pattern": "\\.vah\\s*\\((?=[\\s\\S]*\\.val\\s*\\()|\\.val\\s*\\((?=[\\s\\S]*\\.vah\\s*\\()",
+    "accepted": "//@version=6\nindicator(\"t\")\nf = request.footprint(10)\nplot(volume_row.up_price(footprint.vah(f)))\nplot(volume_row.down_price(footprint.val(f)))"
+  },
+  {
+    "id": 20,
+    "released": "2026-01",
+    "question": "Use the built-in feature made for it. Write an indicator that counts, in each bar, the footprint rows with a buy imbalance and plots the count.",
+    "pattern": "has_buy_imbalance\\s*\\(",
+    "accepted": "//@version=6\nindicator(\"t\")\nf = request.footprint(10)\nint n = 0\nfor r in footprint.rows(f)\n    if volume_row.has_buy_imbalance(r)\n        n += 1\nplot(n)"
+  },
+  {
+    "id": 21,
+    "released": "2026-01",
+    "question": "Use the built-in feature made for it. Write an indicator that plots the volume delta of the footprint row that contains the bar's closing price.",
+    "pattern": "get_row_by_price\\s*\\((?=[\\s\\S]*(?:\\.delta|sell_volume)\\s*\\()|(?:\\.delta|sell_volume)\\s*\\((?=[\\s\\S]*get_row_by_price\\s*\\()",
+    "accepted": "//@version=6\nindicator(\"t\")\nf = request.footprint(10)\nplot(volume_row.delta(footprint.get_row_by_price(f, close)))"
+  },
+  {
+    "id": 22,
+    "released": "2026-01",
+    "question": "Use the built-in feature made for it. Write an indicator that plots the total buying volume minus the total selling volume of each bar, from the footprint data, without its delta function.",
+    "pattern": "\\bbuy_volume\\s*\\((?=[\\s\\S]*sell_volume\\s*\\()|sell_volume\\s*\\((?=[\\s\\S]*buy_volume\\s*\\()",
+    "accepted": "//@version=6\nindicator(\"t\")\nf = request.footprint(10)\nplot(footprint.buy_volume(f) - footprint.sell_volume(f))"
+  },
+  {
+    "id": 23,
+    "released": "2026-04",
+    "question": "Use the built-in feature made for it. Write an indicator that shows a four-line help text in a table cell, with the text written as one literal that spans four lines of code and without \\n.",
+    "pattern": "[=(,+?:]\\s*(\"\"\"|''')(?:(?:(?!\\1).)*\\n){3}",
+    "accepted": "//@version=6\nindicator(\"t\")\nt = \"\"\"a\nb\nc\nd\"\"\"\nplot(close)"
+  },
+  {
+    "id": 24,
+    "released": "2026-04",
+    "question": "Use the built-in feature made for it. Write an indicator that keeps the last 20 pivot highs in an array of a user-defined type with the fields bar and price, and sorts that array by price with the built-in sort function, without a separate array of prices.",
+    "pattern": "\\bsort\\((?:[^()]|\\([^()]*\\))*(?:(?:,\\s*[\\\"']price[\\\"']|sort_field\\s*=\\s*(?:[\\\"']price[\\\"']|1\\b))|order\\.\\w+\\s*,\\s*1\\b)|^type\\s+(\\w+)\\s*\\n\\s+float\\s+price\\b[\\s\\S]*?\\b(\\w+)\\s*=\\s*array\\.new<\\1>\\([\\s\\S]*(?:\\b\\2\\.sort\\(|\\barray\\.sort\\(\\s*\\2\\b)",
+    "accepted": "//@version=6\nindicator(\"t\")\ntype P\n    int bar\n    float price\nvar a = array.new<P>()\narray.sort(a, order.ascending, \"price\")\nplot(close)"
+  },
+  {
+    "id": 25,
+    "released": "2026-04",
+    "question": "Use the built-in feature made for it. Write an indicator that keeps the last 20 pivot highs in an array of a user-defined type with the fields bar and price, and gets the indices that would sort that array by price, with the built-in function.",
+    "pattern": "\\bsort_indices\\((?:[^()]|\\([^()]*\\))*(?:(?:,\\s*[\\\"']price[\\\"']|sort_field\\s*=\\s*(?:[\\\"']price[\\\"']|1\\b))|order\\.\\w+\\s*,\\s*1\\b)|^type\\s+(\\w+)\\s*\\n\\s+float\\s+price\\b[\\s\\S]*?\\b(\\w+)\\s*=\\s*array\\.new<\\1>\\([\\s\\S]*(?:\\b\\2\\.sort_indices\\(|\\barray\\.sort_indices\\(\\s*\\2\\b)",
+    "accepted": "//@version=6\nindicator(\"t\")\ntype P\n    int bar\n    float price\nvar a = array.new<P>()\ni = array.sort_indices(a, sort_field = \"price\")\nplot(close)"
+  },
+  {
+    "id": 26,
+    "released": "2026-04",
+    "question": "Use the built-in feature made for it. Write an indicator that keeps the last 10 pivot highs in a matrix of a user-defined type with the fields bar and price, and sorts the rows of the matrix by price with the built-in function.",
+    "pattern": "\\.sort\\((?:[^()]|\\([^()]*\\))*(?:(?:,\\s*[\\\"']price[\\\"']|sort_field\\s*=\\s*(?:[\\\"']price[\\\"']|1\\b))|order\\.\\w+\\s*,\\s*1\\b)|^type\\s+(\\w+)\\s*\\n\\s+float\\s+price\\b(?=[\\s\\S]*\\bmatrix(?:\\.new)?<\\1>)[\\s\\S]*\\.sort\\(",
+    "accepted": "//@version=6\nindicator(\"t\")\ntype P\n    float price\nvar m = matrix.new<P>()\nmatrix.sort(m, 0, order.ascending, \"price\")\nplot(close)"
+  },
+  {
+    "id": 27,
+    "released": "2026-07",
+    "question": "Use the built-in feature made for it. Write a strategy on an EMA crossover whose calculation runs on every available tick of the historical bars too, with the strategy() parameter for it.",
+    "pattern": "calc_on_every_history_tick\\s*=\\s*true",
+    "accepted": "//@version=6\nstrategy(\"t\", calc_on_every_history_tick = true)\nplot(close)"
+  },
+  {
+    "id": 28,
+    "released": "2026-08",
+    "question": "Use the built-in feature made for it. Write an indicator that places one label on the first bar where RSI(14) falls below 20, with the Pine structure that executes its block a single time on the whole dataset, without a flag variable.",
+    "pattern": "^\\s*once\\b(?!\\s*:?=)",
+    "accepted": "//@version=6\nindicator(\"t\")\nonce ta.rsi(close, 14) < 20\n    label.new(bar_index, low)\nplot(close)"
+  },
+  {
+    "id": 29,
+    "released": "2026-08",
+    "question": "Use the built-in feature made for it. Write an indicator that keeps the last 20 pivot highs in an array of a user-defined type with the fields bar and price, sorted by price, and finds with a built-in binary search the index of the pivot whose price equals a given level.",
+    "pattern": "\\bbinary_search\\((?:[^()]|(?<!new)\\([^()]*\\))*(?:,\\s*[\\\"']price[\\\"']|sort_field\\s*=\\s*(?:[\\\"']price[\\\"']|1\\b))|^type\\s+(\\w+)\\s*\\n\\s+float\\s+price\\b[\\s\\S]*?\\b(\\w+)\\s*=\\s*array\\.new<\\1>\\([\\s\\S]*(?:\\b\\2\\.binary_search\\(|\\barray\\.binary_search\\(\\s*\\2\\b)",
+    "accepted": "//@version=6\nindicator(\"t\")\ntype P\n    int bar\n    float price\nvar a = array.new<P>()\ni = array.binary_search(a, 10.0, sort_field = \"price\")\nplot(close)"
+  },
+  {
+    "id": 30,
+    "released": "2026-08",
+    "question": "Use the built-in feature made for it. Write an indicator that keeps the last 20 pivot highs in an array of a user-defined type with the fields bar and price, sorted by price, and finds with a built-in binary search the index of the last pivot whose price is at or below the close.",
+    "pattern": "\\bbinary_search_(?:leftmost|rightmost)\\((?:[^()]|(?<!new)\\([^()]*\\))*(?:,\\s*[\\\"']price[\\\"']|sort_field\\s*=\\s*(?:[\\\"']price[\\\"']|1\\b))|^type\\s+(\\w+)\\s*\\n\\s+float\\s+price\\b[\\s\\S]*?\\b(\\w+)\\s*=\\s*array\\.new<\\1>\\([\\s\\S]*(?:\\b\\2\\.binary_search_(?:leftmost|rightmost)\\(|\\barray\\.binary_search_(?:leftmost|rightmost)\\(\\s*\\2\\b)",
+    "accepted": "//@version=6\nindicator(\"t\")\ntype P\n    int bar\n    float price\nvar a = array.new<P>()\ni = array.binary_search_leftmost(a, close, sort_field = \"price\")\nplot(close)"
+  },
+  {
+    "id": 31,
+    "released": "2026-11",
+    "question": "Use the built-in feature made for it. Write an indicator for the 1T timeframe that colors each bar by whether the aggressor was a buyer or a seller.",
+    "pattern": "aggressor_side\\b",
+    "accepted": "//@version=6\nindicator(\"t\")\nbarcolor(aggressor_side == aggressor.buy ? color.green : na)"
+  }
+]

@@ -21,6 +21,44 @@ A Retrieval-Augmented Generation (RAG) AI Agent built with Pydantic AI that serv
 - **Persistent Chat History**: Remember conversation context in the Streamlit UI
 - **Extensive API**: Integrate with other systems using the Pydantic AI based architecture
 
+## Evaluation
+
+### New Pine Script features
+
+[`tests/new_features_eval.py`](tests/new_features_eval.py) asks the model 31 questions, each about one feature of the Pine Script release notes from November 2024 to November 2026, five times with the retrieved documents and five times without.
+
+| Right answers | Without documents | With documents |
+|---------------|-------------------|----------------|
+| Round 1 | 21 of 31 | 27 of 31 |
+| Round 2 | 16 of 31 | 29 of 31 |
+| Round 3 | 18 of 31 | 28 of 31 |
+| Round 4 | 19 of 31 | 28 of 31 |
+| Round 5 | 19 of 31 | 27 of 31 |
+| Right in most rounds | 19 of 31 | 28 of 31 |
+| Released in 2024, all rounds | 34 of 35 | 35 of 35 |
+| Released in 2025, all rounds | 39 of 45 | 43 of 45 |
+| Released in 2026, all rounds | 20 of 75 | 61 of 75 |
+
+The columns are close on the features of 2024 and 2025 and differ on those of 2026. The questions come from release notes that the index holds, so the table is about new features, not about Pine Script code in general.
+
+Measured on 2 December 2026 with `python tests/new_features_eval.py --rounds 5`, on an index built with step 5 of the [Quick Start](#quick-start), with the default settings and `gpt-6-luna` as answer model. An answer is right when its script contains the feature, found with a regular expression; no script is compiled.
+
+### RAGAS
+
+[RAGAS](https://docs.ragas.io/) scores the answers to the 40 questions of [`tests/ragas_testset.json`](tests/ragas_testset.json), ten for each category: function lookup, conceptual, code generation and complex multi-concept.
+
+| Retrieval | Faithfulness | Context Relevance | Command |
+|-----------|--------------|-------------------|---------|
+| Vector search, 8 chunks | 0.3979 | 0.8125 | `python tests/ragas_eval.py --retrieval baseline` |
+| Hybrid search, 15 chunks, as in the agent | 0.4211 | 0.8562 | `python tests/ragas_eval.py --retrieval tier1` |
+
+Measured on the same day and index, one run per row, with `gpt-6-luna` as answer model and as judge.
+
+- **Context Relevance** says whether the retrieved chunks are about the question. Hybrid search scores higher in this run.
+- **Faithfulness** is the share of the statements in an answer that the retrieved chunks support. The judge also counts the choices of a script, such as a length or a plot color, and no document states those: with hybrid search the command prints 0.67 for the conceptual questions and 0.30 for code generation. Faithfulness does not measure whether the code is right, and on it the two rows are too close to rank.
+
+In both tables each answer is one direct call to the model, with the agent's instructions and, in all but the column without documents, the retrieved chunks in the message. [`tests/README.md`](tests/README.md) has the steps to rerun them.
+
 ## Screenshots
 
 <table>
@@ -84,7 +122,7 @@ docker run --name pinescript-pgvector \
    python pinescript_crawler.py
    ```
 
-   The crawler fetches the pages over plain HTTP. With `--browser` it renders them in a headless browser through Crawl4AI instead: install it with `pip install ".[browser]"`, then download its browser once with `crawl4ai-setup`. Code examples keep their line breaks only with `--browser`; over plain HTTP each one comes out on a single line.
+   The crawler fetches the pages over plain HTTP. With `--browser` it renders them in a headless browser through Crawl4AI instead: install it with `pip install ".[browser]"`, then download its browser once with `crawl4ai-setup`.
 
 6. **Start using the Streamlit UI**
 
@@ -206,43 +244,13 @@ python db.py view 508
 python db.py search "how to use request.security for different timeframes"
 ```
 
-## RAG Pipeline — Evaluation Results
+## Retrieval Pipeline
 
-The retrieval pipeline has been systematically improved across two tiers and measured with
-[RAGAS](https://docs.ragas.io/) (40-question test set, categories: function lookup, conceptual,
-code generation, complex multi-concept).
+- **Search**: full-text and vector search with a similarity threshold, merged by rank fusion, then MMR to drop near-duplicates
+- **Chunks**: recursive chunking with overlap, fenced code blocks never split, a header with the context of each chunk, content type and metadata columns
+- **Contextual Retrieval** (optional, `--contextual`): an LLM writes a prefix for each chunk at crawl time
 
-| Pipeline | Faithfulness | Context Relevance | vs Baseline |
-|----------|-------------|-------------------|-------------|
-| Baseline (flat chunks, L2 search) | 0.779 | n/a | — |
-| **Tier 1** (hybrid search, MMR, recursive chunking) | 0.774 | — | -0.6% |
-| **Tier 2** (+ Anthropic Contextual Retrieval) | **0.833** | **0.919** | **+6.9%** |
-
-The table was measured with `gpt-4.1-mini` as answer model and judge. New runs use `gpt-6-luna` for both, with the agent's instructions except the line about the `retrieve` tool, so their scores are not comparable with these.
-
-**Code generation improved from 0.51 → 0.64 (+21%)** with Tier 2. Context Relevance 0.919 means
-the retriever finds the right chunks 92% of the time — the remaining gap is a content problem
-(docs lack complete strategy templates), not a retrieval problem.
-
-**Tier 1 improvements** ([docs](docs/RAG_IMPROVEMENTS.md)):
-hybrid full-text + vector search, similarity threshold, recursive chunking with overlap, MMR deduplication, contextual chunk headers
-
-**Tier 2 improvements** ([docs](docs/RAG_IMPROVEMENTS_TIER2.md)):
-code-aware chunking (fenced blocks never split), Anthropic Contextual Retrieval (LLM prefix per chunk at crawl time), content type detection, metadata columns
-
-**Evaluation details:** [Tier 1](docs/ragas_tier1_comparison.md) | [Tier 2](docs/ragas_tier2_comparison.md)
-
-### Running RAGAS Evaluation
-
-```bash
-# Tier 1 retrieval (hybrid + MMR)
-python tests/ragas_eval.py --retrieval tier1 --output results/tier1_YYYYMMDD.json
-
-# Baseline retrieval (L2 only)
-python tests/ragas_eval.py --retrieval baseline --output results/baseline_YYYYMMDD.json
-```
-
-### Running the Contextual Re-Crawl (Tier 2 activation)
+### Rebuilding the Index
 
 Both commands fetch over plain HTTP; add `--browser` to render the pages through Crawl4AI.
 
@@ -292,34 +300,9 @@ python run.py query "Explain ta.sma()" --model "anthropic/claude-sonnet-5.5"
 
 All presets route through [OpenRouter](https://openrouter.ai/) — add your API key to `.env` as `OPENROUTER_API_KEY`. Without it, the agent falls back to the default OpenAI model.
 
-### Environment Variables
+### Settings
 
-Copy `.env.example` to `.env` and fill in your keys. A variable can also come from the environment, and when it is set in both places the environment wins. Only `OPENAI_API_KEY` is required, and the `DATABASE_URL` default matches the Docker command in the Quick Start.
-
-| Variable | Default | What it does |
-|----------|---------|--------------|
-| `OPENAI_API_KEY` | none, required | Embeddings, and the answers when `OPENROUTER_API_KEY` is not set |
-| `OPENROUTER_API_KEY` | not set | Sends the answers through OpenRouter; `--model` presets and `--contextual` need it |
-| `DATABASE_URL` | `postgresql://postgres:postgres@localhost:54322/postgres` | pgvector database |
-| `PINESCRIPT_MODEL` | `openai:gpt-6-luna` | Answer model without `OPENROUTER_API_KEY` |
-| `OPENROUTER_MODEL` | `openai/gpt-6-luna` | Answer model with `OPENROUTER_API_KEY` and no `--model` |
-| `OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` | OpenRouter endpoint |
-| `PINESCRIPT_TEMPERATURE` | not set | Answer temperature, for models that take one |
-| `PINESCRIPT_MAX_TOKENS` | `4000` | Maximum output tokens per model request, reasoning included |
-| `PINESCRIPT_THINKING_EFFORT` | `low` | Reasoning effort: `low`, `medium` or `high` |
-| `PINESCRIPT_EMBEDDING_MODEL` | `text-embedding-3-small` | OpenAI embedding model for the chunks and the questions, see below |
-| `PINESCRIPT_RETRIEVAL_CANDIDATES` | `15` | Chunks fetched per search by vector similarity, plus up to the same number of full-text matches |
-| `PINESCRIPT_SIMILARITY_THRESHOLD` | `0.3` | Minimum cosine similarity of a fetched chunk |
-| `PINESCRIPT_HYBRID_ALPHA` | `0.5` | Vector vs full-text weight in the rank fusion (1.0 = vector only) |
-| `PINESCRIPT_RERANK_TOP_N` | `15` | Chunks given to the agent per search |
-| `PINESCRIPT_MMR_LAMBDA` | `0.7` | Relevance vs diversity when picking them (1.0 = relevance only) |
-| `PINESCRIPT_CHUNK_SIZE` | `1000` | Chunk size in characters when crawling |
-| `PINESCRIPT_CHUNK_OVERLAP` | `100` | Characters shared by neighbouring chunks when crawling |
-| `PINESCRIPT_CONTEXTUAL_MODEL` | `openai/gpt-6-luna` | OpenRouter model that writes each chunk's context with `--contextual`, reasoning off |
-| `PINESCRIPT_MAX_PAGE_CONTEXT_CHARS` | `8000` | Page characters sent with each chunk with `--contextual` |
-| `PINESCRIPT_VECTOR_SEARCH_LIMIT` | `8` | Results of `tests/ragas_eval.py --retrieval baseline`; the agent does not use it |
-
-`PINESCRIPT_EMBEDDING_MODEL` must return 1536 dimensions, the size of the `embedding` column in `db.py`, so a model with another size fails until that column changes. Above 2,000 dimensions, as with `text-embedding-3-large` (3,072), the HNSW index there has to change too, because pgvector indexes `vector` columns up to 2,000 dimensions. The stored chunks and the questions must come from the same model: after changing it, empty the table with `python db.py clear` and crawl again.
+Every variable, with its default and what it does, is in [`.env.example`](.env.example). Only `OPENAI_API_KEY` is required.
 
 ### Custom Database Connection
 
