@@ -1,11 +1,4 @@
-"""
-Pine Script Expert Agent — Pydantic AI v2.
-
-Architecture:
-  - pinescript_rag  : Capability bundling the retrieve tool + expert instructions
-  - Thinking        : Built-in capability for extended reasoning
-  - Agent           : Thin shell composing the capabilities above
-"""
+"""Pine Script expert agent: dependencies, agent, capability, tool, model routing and run."""
 
 from __future__ import annotations
 
@@ -41,11 +34,6 @@ from rag_utils import hybrid_retrieve
 logger = logging.getLogger(__name__)
 
 
-# ---------------------------------------------------------------------------
-# Dependencies
-# ---------------------------------------------------------------------------
-
-
 @dataclass
 class Dependencies:
     """Runtime dependencies injected per run."""
@@ -54,15 +42,17 @@ class Dependencies:
     pool: asyncpg.Pool
 
 
-# ---------------------------------------------------------------------------
-# Capability: Pine Script RAG
-#
-# One Capability bundles the expert instructions and the retrieve tool.
-#
-# defer_loading is False (the default): this is the only capability with tools.
-# When you add more (e.g. syntax-validation, error-explanation), defer
-# THOSE and keep this one always-on.
-# ---------------------------------------------------------------------------
+pinescript_agent = Agent(
+    DEFAULT_MODEL,
+    deps_type=Dependencies,
+    output_type=str,
+    capabilities=[
+        Thinking(effort=THINKING_EFFORT),
+        # a function, because pinescript_rag is defined further down
+        lambda ctx: pinescript_rag,
+    ],
+    model_settings=LLM_SETTINGS,
+)
 
 # tests/ragas_eval.py passes the chunks in the message and answers with these instructions
 EXPERT_INSTRUCTIONS = (
@@ -154,27 +144,6 @@ def references(result: AgentRunResult[str]) -> int:
     )
 
 
-# ---------------------------------------------------------------------------
-# The Agent — thin shell composing capabilities
-# ---------------------------------------------------------------------------
-
-pinescript_agent = Agent(
-    DEFAULT_MODEL,
-    deps_type=Dependencies,
-    output_type=str,
-    capabilities=[
-        Thinking(effort=THINKING_EFFORT),  # extended reasoning, unified across providers
-        pinescript_rag,  # retrieve tool + expert instructions
-    ],
-    model_settings=LLM_SETTINGS,
-)
-
-
-# ---------------------------------------------------------------------------
-# Model routing — resolve_model(preset) picks the model for agent.run(); None keeps DEFAULT_MODEL
-# ---------------------------------------------------------------------------
-
-
 def resolve_model(preset: str | None = None) -> OpenRouterModel | None:
     """Resolve a preset name or raw model ID to an OpenRouter model.
 
@@ -190,11 +159,6 @@ def resolve_model(preset: str | None = None) -> OpenRouterModel | None:
     logger.info("Using OpenRouter model %s", model_id)
     provider = OpenRouterProvider(api_key=api_key, base_url=OPENROUTER_BASE_URL)
     return OpenRouterModel(model_id, provider=provider)
-
-
-# ---------------------------------------------------------------------------
-# Run helper — message_history carries the earlier turns of a chat
-# ---------------------------------------------------------------------------
 
 
 async def run_agent(question: str, preset: str | None = None, message_history=None):
