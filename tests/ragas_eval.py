@@ -8,11 +8,10 @@ Usage:
     --retrieval tier1     Hybrid cosine+full-text, RRF, similarity threshold, MMR
 
 Prerequisites:
-    pip install ragas datasets langchain-openai
+    RAGAS, in the versions of tests/README.md
     OPENAI_API_KEY env var (real OpenAI key, not OpenRouter)
     OPENROUTER_API_KEY env var (for answer generation)
-    DATABASE_URL pointing to the pinescript_docs database
-    (or VPS tunnel: ssh -L 5433:localhost:55432 root@<your-vps-host>)
+    DATABASE_URL pointing to the database of the Quick Start
 """
 
 from __future__ import annotations
@@ -192,7 +191,7 @@ def run_ragas(
         from ragas.metrics._nv_metrics import ContextRelevance
     except ImportError as exc:
         logger.error(
-            "RAGAS dependencies missing. Run: pip install ragas datasets langchain-openai\n%s",
+            "RAGAS dependencies missing, see tests/README.md for the versions\n%s",
             exc,
         )
         return {}
@@ -366,14 +365,7 @@ async def run_evaluation(output_path: Path, retrieval_mode: str = "baseline") ->
     try:
         pool = await asyncpg.create_pool(db_url)
     except Exception as exc:
-        logger.error(
-            "Cannot connect to database. "
-            "If using VPS, open an SSH tunnel first:\n"
-            "  ssh -L 5433:localhost:55432 root@<your-vps-host>\n"
-            "Then set: DATABASE_URL=postgresql://<user>:<pass>@localhost:5433/<dbname>\n"
-            "Error: %s",
-            exc,
-        )
+        logger.error("Cannot connect to the database in DATABASE_URL: %s", exc)
         sys.exit(1)
 
     questions: list[str] = []
