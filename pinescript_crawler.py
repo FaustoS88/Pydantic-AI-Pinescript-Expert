@@ -30,7 +30,7 @@ import asyncpg
 import html2text
 import httpx
 import pydantic_core
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Tag
 from openai import AsyncOpenAI
 
 from config import (
@@ -134,6 +134,14 @@ async def fetch_doc_urls(fetch: Fetch) -> list[str]:
     return sorted(urls)
 
 
+def example_code(block: Tag) -> str:
+    """Return the code of a pine-colorizer block, static or rendered by a browser."""
+    code = block.find("code") or block
+    for br in code.find_all("br"):
+        br.replace_with("\n")
+    return code.get_text().replace("\xa0", " ").strip("\n")
+
+
 async def fetch_page_markdown(fetch: Fetch, url: str) -> tuple[str, str]:
     """Fetch a page and convert to markdown. Returns (title, markdown)."""
     soup = BeautifulSoup(await fetch(url), "html.parser")
@@ -151,7 +159,19 @@ async def fetch_page_markdown(fetch: Fetch, url: str) -> tuple[str, str]:
     for nav in main.find_all(["nav", "header", "footer"]):
         nav.decompose()
 
-    markdown = H2T.handle(str(main))
+    # html2text does not keep the lines of an example: a marker stands in for it meanwhile
+    examples: list[str] = []
+    for block in main.find_all("div", class_="pine-colorizer"):
+        marker = soup.new_tag("p")
+        marker.string = f"[[pine-example-{len(examples)}]]"
+        examples.append(example_code(block))
+        block.replace_with(marker)
+
+    markdown = re.sub(
+        r"\[\[pine-example-(\d+)\]\]",
+        lambda match: f"```pine\n{examples[int(match[1])]}\n```",
+        H2T.handle(str(main)),
+    )
     return title, markdown
 
 

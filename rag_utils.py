@@ -12,6 +12,7 @@ This module implements Tier 1 and Tier 2 RAG improvements:
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
@@ -428,7 +429,7 @@ def code_aware_split(
 
     Algorithm:
     1. Parse text into alternating ('prose', ...) / ('code', ...) segments
-       by splitting on triple-backtick boundaries.
+       by splitting on the fences, which open and close at the start of a line.
     2. Greedily accumulate segments into a working chunk.
     3. When a prose segment would overflow: flush current chunk, split prose
        with _split_recursive, continue.
@@ -450,17 +451,13 @@ def code_aware_split(
     if len(text) <= chunk_size:
         return [text]
 
-    # Split on ``` boundaries; even-index parts are prose, odd-index are code
-    parts = text.split("```")
-    segments: list[tuple[str, str]] = []
-    for i, part in enumerate(parts):
-        if not part:
-            continue
-        if i % 2 == 0:
-            segments.append(("prose", part))
-        else:
-            # Reconstruct the fenced block with its language tag
-            segments.append(("code", "```" + part + "```"))
+    # Odd-index parts are code
+    parts = re.split(r"^(```[^`\n]*\n.*?^```[ \t]*$)", text, flags=re.MULTILINE | re.DOTALL)
+    segments = [
+        ("code" if i % 2 else "prose", part.strip("\n"))
+        for i, part in enumerate(parts)
+        if part.strip()
+    ]
 
     if not segments:
         return [text]
@@ -469,8 +466,8 @@ def code_aware_split(
     current = ""
 
     for seg_type, seg_content in segments:
+        candidate = f"{current}\n\n{seg_content}" if current else seg_content
         if seg_type == "code":
-            candidate = current + seg_content
             if len(candidate) <= chunk_size:
                 current = candidate
             else:
@@ -481,7 +478,6 @@ def code_aware_split(
                 chunks.append(seg_content.strip())
         else:
             # Prose segment
-            candidate = current + seg_content
             if len(candidate) <= chunk_size:
                 current = candidate
             else:

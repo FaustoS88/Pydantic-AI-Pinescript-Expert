@@ -96,6 +96,35 @@ def _reply(text: str) -> SimpleNamespace:
     return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=text))])
 
 
+class TestCodeExamples:
+    @pytest.mark.parametrize("html", ["example_static.html", "example_rendered.html"])
+    async def test_an_example_keeps_its_lines_in_a_fenced_block(self, html: str) -> None:
+        example = (Path(__file__).parent / "fixtures" / html).read_text(encoding="utf-8")
+        page = f"<main><h1>Page</h1><p>Before:</p>{example}<p>After.</p></main>"
+        _, markdown = await crawler.fetch_page_markdown(AsyncMock(return_value=page), URLS[0])
+
+        assert markdown.strip() == (
+            "# Page\n\nBefore:\n\n"
+            "```pine\n"
+            "//@function Returns a tuple containing the sum and difference between the `val1` and "
+            "`val2` values, respectively.\n"
+            "sumDiff(float val1, float val2) =>\n"
+            "    [val1 + val2, val1 - val2]\n"
+            "```\n\nAfter."
+        )
+
+    async def test_each_example_keeps_its_place_and_its_backslashes(self) -> None:
+        page = r"""<main>
+            <p>First:</p><div class="pine-colorizer">a = "\1\n"</div>
+            <p>Second:</p><div class="pine-colorizer">b = "\\"</div>
+        </main>"""
+        _, markdown = await crawler.fetch_page_markdown(AsyncMock(return_value=page), URLS[0])
+
+        assert markdown.strip() == (
+            'First:\n\n```pine\na = "\\1\\n"\n```\n\nSecond:\n\n```pine\nb = "\\\\"\n```'
+        )
+
+
 class TestEmbeddingBatches:
     async def test_a_page_goes_in_batches_and_each_chunk_keeps_its_embedding(self) -> None:
         embeddings = FakeEmbeddings()
