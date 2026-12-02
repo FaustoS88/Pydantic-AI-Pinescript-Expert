@@ -1,7 +1,7 @@
 """Tests for Tier 2 RAG improvements.
 
 Covers:
-- code_aware_split: 8 tests
+- code_aware_split: 10 tests
 - generate_contextual_prefix: 4 tests (mocked LLM)
 - detect_content_type: 4 tests
 - DB schema Tier 2 columns: 5 tests
@@ -101,6 +101,20 @@ class TestCodeAwareSplit:
         # Each code block must appear in its entirety somewhere
         for i in range(5):
             assert any(f"block_{i} = {i}" in c for c in result)
+
+    def test_backticks_inside_a_code_line_do_not_close_the_block(self):
+        """Only a fence at the start of a line opens or closes a block."""
+        code = "```pine\n// ```\n// Code block format\n// ```\n" + "plot(close)\n" * 20 + "```"
+        result = code_aware_split(f"Intro.\n\n{code}\n\nOutro.", chunk_size=200, chunk_overlap=0)
+        assert result == ["Intro.", code, "Outro."]
+
+    def test_fence_starts_a_line_after_split_prose(self):
+        """A block appended to the last piece of split prose starts on its own line."""
+        code = "```pine\nplot(close)\n```"
+        prose = "The plot function draws a line. " * 10
+        result = code_aware_split(f"{prose}\n\n{code}", chunk_size=200, chunk_overlap=0)
+        assert len(result) == 2
+        assert result[-1].endswith(f"draws a line.\n\n{code}")
 
 
 # ===========================================================================
