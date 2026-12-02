@@ -14,7 +14,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from pinescript_crawler import split_into_sections
+from crawler import split_into_sections
 from rag_utils import (
     RetrievedDoc,
     _cosine_sim,
@@ -281,7 +281,7 @@ class TestCosineSimilarity:
 
 
 # ---------------------------------------------------------------------------
-# Integration: Crawler chunking (imports from pinescript_crawler)
+# Integration: crawler chunking (split_into_sections)
 # ---------------------------------------------------------------------------
 
 

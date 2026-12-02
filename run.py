@@ -24,7 +24,7 @@ async def check_database():
                 if count == 0:
                     print(
                         "Warning: No documentation found in database. "
-                        "Run 'python pinescript_crawler.py' to add documentation."
+                        "Run 'python crawler.py' to add documentation."
                     )
             else:
                 print(

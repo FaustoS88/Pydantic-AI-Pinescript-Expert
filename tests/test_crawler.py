@@ -14,7 +14,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-import pinescript_crawler as crawler
+import crawler
 
 URLS = [
     "https://www.tradingview.com/pine-script-docs/concepts/a/",
@@ -263,7 +263,7 @@ class TestClear:
 
 class TestBrowser:
     def test_module_imports_without_crawl4ai(self) -> None:
-        code = "import sys; sys.modules['crawl4ai'] = None; import pinescript_crawler"
+        code = "import sys; sys.modules['crawl4ai'] = None; import crawler"
         result = subprocess.run(
             [sys.executable, "-c", code],
             cwd=Path(__file__).resolve().parent.parent,

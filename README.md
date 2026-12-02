@@ -119,7 +119,7 @@ docker run --name pinescript-pgvector \
 5. **Populate the database with Pine Script documentation**
 
    ```bash
-   python pinescript_crawler.py
+   python crawler.py
    ```
 
    The crawler fetches the pages over plain HTTP. With `--browser` it renders them in a headless browser through Crawl4AI instead: install it with `pip install ".[browser]"`, then download its browser once with `crawl4ai-setup`.
@@ -256,10 +256,10 @@ Both commands fetch over plain HTTP; add `--browser` to render the pages through
 
 ```bash
 # Standard crawl (no LLM prefix, about 3 minutes)
-python pinescript_crawler.py --clear
+python crawler.py --clear
 
 # Contextual re-crawl (one LLM call per chunk, up to 5 in parallel)
-python pinescript_crawler.py --contextual --clear
+python crawler.py --contextual --clear
 ```
 
 ---
@@ -267,7 +267,7 @@ python pinescript_crawler.py --contextual --clear
 ## Key Components
 
 - **`agent.py`**: Core agent implementation with RAG capabilities
-- **`pinescript_crawler.py`**: Documentation crawler and vector database population
+- **`crawler.py`**: Documentation crawler and vector database population
 - **`db.py`**: Database schema and connection, plus the commands to set up, inspect and clear it (`python db.py -h`)
 - **`streamlit_ui.py`**: Web-based user interface with persistent chat history
 - **`run.py`**: Command-line interface for a single query, an interactive shell, or a database check
