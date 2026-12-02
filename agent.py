@@ -93,7 +93,7 @@ pinescript_rag = Capability(
 async def retrieve(ctx: RunContext[Dependencies], search_query: str) -> ToolReturn:
     """Retrieve relevant Pine Script documentation using hybrid search.
 
-    Pipeline: vector search (cosine > threshold) + BM25 → RRF fusion → MMR deduplication.
+    Pipeline: vector + full-text search (cosine > threshold) → RRF fusion → MMR deduplication.
 
     Args:
         ctx: Run context with database pool and OpenAI client.

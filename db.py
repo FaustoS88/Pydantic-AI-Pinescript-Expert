@@ -41,7 +41,7 @@ CREATE TABLE IF NOT EXISTS pinescript_docs (
 CREATE INDEX IF NOT EXISTS idx_pinescript_docs_embedding
   ON pinescript_docs USING hnsw (embedding vector_cosine_ops);
 
--- GIN index for full-text search (BM25-style)
+-- GIN index for full-text search
 CREATE INDEX IF NOT EXISTS idx_pinescript_docs_search
   ON pinescript_docs USING gin (search_vector);
 """
