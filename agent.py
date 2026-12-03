@@ -95,40 +95,36 @@ async def retrieve(ctx: RunContext[Dependencies], search_query: str) -> ToolRetu
     Returns:
         Concatenated documentation snippets relevant to the query.
     """
-    try:
-        docs = await hybrid_retrieve(
-            pool=ctx.deps.pool,
-            openai_client=ctx.deps.openai,
-            query=search_query,
-            embedding_model=EMBEDDING_MODEL,
-            candidates=RETRIEVAL_CANDIDATES,
-            alpha=HYBRID_SEARCH_ALPHA,
-            threshold=SIMILARITY_THRESHOLD,
-            top_n=RERANK_TOP_N,
-            mmr_lambda=MMR_LAMBDA,
-        )
+    docs = await hybrid_retrieve(
+        pool=ctx.deps.pool,
+        openai_client=ctx.deps.openai,
+        query=search_query,
+        embedding_model=EMBEDDING_MODEL,
+        candidates=RETRIEVAL_CANDIDATES,
+        alpha=HYBRID_SEARCH_ALPHA,
+        threshold=SIMILARITY_THRESHOLD,
+        top_n=RERANK_TOP_N,
+        mmr_lambda=MMR_LAMBDA,
+    )
 
-        if not docs:
-            return ToolReturn(
-                return_value=(
-                    "No relevant documentation found in the database. "
-                    "The database may need to be populated with Pine Script documentation."
-                ),
-                metadata=[],
-            )
-
-        logger.debug("Hybrid retrieval returned %d documents", len(docs))
-
-        # the model sees return_value; the app counts the URLs in metadata as references
+    if not docs:
         return ToolReturn(
-            return_value="\n\n".join(
-                f"# {doc.title}\nDocumentation URL: {doc.url}\n\n{doc.content}\n" for doc in docs
+            return_value=(
+                "No relevant documentation found in the database. "
+                "The database may need to be populated with Pine Script documentation."
             ),
-            metadata=[doc.url for doc in docs],
+            metadata=[],
         )
-    except Exception as e:
-        logger.error("Error in retrieve tool: %s", e)
-        return ToolReturn(return_value=f"Error retrieving documentation: {e!s}", metadata=[])
+
+    logger.debug("Hybrid retrieval returned %d documents", len(docs))
+
+    # the model sees return_value; the app counts the URLs in metadata as references
+    return ToolReturn(
+        return_value="\n\n".join(
+            f"# {doc.title}\nDocumentation URL: {doc.url}\n\n{doc.content}\n" for doc in docs
+        ),
+        metadata=[doc.url for doc in docs],
+    )
 
 
 def references(result: AgentRunResult[str]) -> int:

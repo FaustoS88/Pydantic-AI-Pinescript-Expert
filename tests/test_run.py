@@ -7,8 +7,12 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from unittest.mock import AsyncMock, patch
 
 import pytest
+from pydantic_ai.models.test import TestModel
+
+from run import main
 
 RUN_PY = Path(__file__).resolve().parent.parent / "run.py"
 
@@ -43,6 +47,21 @@ class TestQuery:
         assert result.returncode == 1
         assert "[ERROR] agent: Error running agent" in result.stderr
         assert "Error: no response from the agent" in result.stderr
+
+    def test_exits_with_an_error_when_the_search_fails(
+        self, capsys: pytest.CaptureFixture[str], caplog: pytest.LogCaptureFixture
+    ) -> None:
+        # TestModel calls the retrieve tool; its search fails, as with a rejected embeddings key
+        with (
+            patch("agent.resolve_model", return_value=TestModel()),
+            patch("agent.database_connect"),
+            patch("agent.hybrid_retrieve", AsyncMock(side_effect=Exception("invalid key"))),
+            pytest.raises(SystemExit, match="Error: no response from the agent"),
+        ):
+            main(["query", "How do I plot an EMA?"])
+
+        assert "Response:" not in capsys.readouterr().out
+        assert "Error running agent: invalid key" in caplog.text
 
 
 class TestInteractive:
