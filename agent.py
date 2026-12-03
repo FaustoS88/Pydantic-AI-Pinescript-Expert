@@ -39,7 +39,6 @@ class Dependencies:
 pinescript_agent = Agent(
     DEFAULT_MODEL,
     deps_type=Dependencies,
-    output_type=str,
     capabilities=[
         Thinking(effort=THINKING_EFFORT),
         # a function, because pinescript_rag is defined further down
@@ -68,7 +67,6 @@ EXPERT_INSTRUCTIONS = (
 
 pinescript_rag = Capability(
     id="pinescript-rag",
-    description="Search the official Pine Script v6 documentation and ground answers in it.",
     instructions=[
         EXPERT_INSTRUCTIONS,
         "ALWAYS call the retrieve tool before answering any Pine Script question.",
