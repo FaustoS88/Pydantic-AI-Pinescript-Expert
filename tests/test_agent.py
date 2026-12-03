@@ -56,7 +56,7 @@ def _doc(url: str, title: str, content: str) -> RetrievedDoc:
 # retrieve() delegates the whole vector + full-text (cosine > threshold) → RRF → MMR
 # pipeline to rag_utils.hybrid_retrieve (covered in test_rag_improvements), so these tests
 # patch it and assert the tool's own contract: the arguments it passes, formatting,
-# the empty case, and error handling.
+# the empty case, and a search that fails.
 # ---------------------------------------------------------------------------
 
 
@@ -107,14 +107,14 @@ class TestRetrieveTool:
         inspect.signature(hybrid_retrieve).bind(*fake_retrieve.call_args.args, **kwargs)
 
     @pytest.mark.asyncio
-    async def test_handles_retrieval_error(self) -> None:
+    async def test_a_failed_search_raises(self) -> None:
         ctx = _make_ctx(_make_deps())
 
-        with patch("agent.hybrid_retrieve", AsyncMock(side_effect=Exception("connection refused"))):
-            result = (await retrieve(ctx, "test")).return_value
-
-        assert "Error" in result
-        assert "connection refused" in result
+        with (
+            patch("agent.hybrid_retrieve", AsyncMock(side_effect=Exception("connection refused"))),
+            pytest.raises(Exception, match="connection refused"),
+        ):
+            await retrieve(ctx, "test")
 
     @pytest.mark.asyncio
     async def test_single_doc_formatting(self) -> None:
