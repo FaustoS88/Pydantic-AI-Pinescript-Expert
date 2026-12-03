@@ -231,13 +231,7 @@ Every variable, with its default and what it does, is in [`.env.example`](.env.e
 
 ## Contributing
 
-Issues and pull requests are welcome. Before opening a pull request, run the linter and the offline tests; they make no API calls, so any value works as the key:
-
-```bash
-pip install ".[dev,browser]" ruff==0.16.1
-ruff check .
-OPENAI_API_KEY=sk-dummy pytest tests/
-```
+Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has the setup, the checks and what a pull request should say.
 
 ## Related Projects
 
