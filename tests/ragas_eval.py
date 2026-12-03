@@ -37,14 +37,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from config import (
     DEFAULT_DATABASE_URL,
     EMBEDDING_MODEL,
-    HYBRID_SEARCH_ALPHA,
     LLM_SETTINGS,
-    MMR_LAMBDA,
     OPENROUTER_BASE_URL,
     OPENROUTER_DEFAULT_MODEL,
     RERANK_TOP_N,
-    RETRIEVAL_CANDIDATES,
-    SIMILARITY_THRESHOLD,
     THINKING_EFFORT,
     VECTOR_SEARCH_LIMIT,
     configured_key,
@@ -100,17 +96,7 @@ async def retrieve_contexts_tier1(
     pool: asyncpg.Pool,
 ) -> list[str]:
     """Tier 1: hybrid vector + full-text (cosine > threshold) → RRF → MMR."""
-    docs = await hybrid_retrieve(
-        pool=pool,
-        openai_client=openai_client,
-        query=question,
-        embedding_model=EMBEDDING_MODEL,
-        candidates=RETRIEVAL_CANDIDATES,
-        alpha=HYBRID_SEARCH_ALPHA,
-        threshold=SIMILARITY_THRESHOLD,
-        top_n=RERANK_TOP_N,
-        mmr_lambda=MMR_LAMBDA,
-    )
+    docs = await hybrid_retrieve(pool=pool, openai_client=openai_client, query=question)
     if not docs:
         return []
     return [f"# {doc.title}\nURL: {doc.url}\n\n{doc.content}" for doc in docs]

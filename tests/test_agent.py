@@ -25,7 +25,7 @@ from agent import (
     retrieve,
     run_agent,
 )
-from config import DEFAULT_MODEL, EMBEDDING_MODEL, MODEL_PRESETS, OPENROUTER_DEFAULT_MODEL
+from config import DEFAULT_MODEL, MODEL_PRESETS, OPENROUTER_DEFAULT_MODEL
 from rag_utils import RetrievedDoc, hybrid_retrieve
 from tests.ragas_eval import generate_answer
 
@@ -97,14 +97,12 @@ class TestRetrieveTool:
         with patch("agent.hybrid_retrieve", fake_retrieve):
             await retrieve(ctx, "indicator question")
 
-        fake_retrieve.assert_called_once()
-        kwargs = fake_retrieve.call_args.kwargs
-        assert kwargs["query"] == "indicator question"
-        assert kwargs["pool"] is deps.pool
-        assert kwargs["openai_client"] is deps.openai
-        assert kwargs["embedding_model"] == EMBEDDING_MODEL
+        # the settings are the defaults of hybrid_retrieve, so the tool passes none
+        fake_retrieve.assert_called_once_with(
+            pool=deps.pool, openai_client=deps.openai, query="indicator question"
+        )
         # The patch accepts any keyword, so check them against the real signature.
-        inspect.signature(hybrid_retrieve).bind(*fake_retrieve.call_args.args, **kwargs)
+        inspect.signature(hybrid_retrieve).bind(**fake_retrieve.call_args.kwargs)
 
     @pytest.mark.asyncio
     async def test_a_failed_search_raises(self) -> None:

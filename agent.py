@@ -15,16 +15,10 @@ from pydantic_ai.providers.openrouter import OpenRouterProvider
 
 from config import (
     DEFAULT_MODEL,
-    EMBEDDING_MODEL,
-    HYBRID_SEARCH_ALPHA,
     LLM_SETTINGS,
-    MMR_LAMBDA,
     MODEL_PRESETS,
     OPENROUTER_BASE_URL,
     OPENROUTER_DEFAULT_MODEL,
-    RERANK_TOP_N,
-    RETRIEVAL_CANDIDATES,
-    SIMILARITY_THRESHOLD,
     THINKING_EFFORT,
     configured_key,
 )
@@ -96,15 +90,7 @@ async def retrieve(ctx: RunContext[Dependencies], search_query: str) -> ToolRetu
         Concatenated documentation snippets relevant to the query.
     """
     docs = await hybrid_retrieve(
-        pool=ctx.deps.pool,
-        openai_client=ctx.deps.openai,
-        query=search_query,
-        embedding_model=EMBEDDING_MODEL,
-        candidates=RETRIEVAL_CANDIDATES,
-        alpha=HYBRID_SEARCH_ALPHA,
-        threshold=SIMILARITY_THRESHOLD,
-        top_n=RERANK_TOP_N,
-        mmr_lambda=MMR_LAMBDA,
+        pool=ctx.deps.pool, openai_client=ctx.deps.openai, query=search_query
     )
 
     if not docs:
