@@ -1,0 +1,65 @@
+//@version=6
+indicator("RSI with Divergence Detection", overlay=true)
+
+// Input parameters
+rsiLength = input.int(14, "RSI Length")
+divLookback = input.int(5, "Divergence Lookback Bars")
+
+// Calculate RSI
+rsi = ta.rsi(close, rsiLength)
+
+// Function to find local lows/highs in RSI and price for divergence detection
+// Returns true if a local low/high is found at the current bar
+isLocalLow(src, len) =>
+    src[len] > src[len - 1] and src[len] > src[len + 1]
+
+isLocalHigh(src, len) =>
+    src[len] < src[len - 1] and src[len] < src[len + 1]
+
+// Detect bullish divergence:
+// Price makes lower low, RSI makes higher low
+bool bullishDiv = false
+var float bullishDivPrice = na
+var int bullishDivBar = na
+
+// Detect bearish divergence:
+// Price makes higher high, RSI makes lower high
+bool bearishDiv = false
+var float bearishDivPrice = na
+var int bearishDivBar = na
+
+// Look for divergence within the lookback window
+for i = 1 to divLookback
+    // Check for price low and RSI low at bar i ago
+    if ta.lowest(low, i + 1) == low[i] and ta.lowest(rsi, i + 1) == rsi[i]
+        // Bullish divergence condition: price low lower than previous low, RSI low higher than previous low
+        prevPriceLow = ta.lowest(low, i + 2)[1]
+        prevRsiLow = ta.lowest(rsi, i + 2)[1]
+        if low[i] < prevPriceLow and rsi[i] > prevRsiLow
+            bullishDiv := true
+            bullishDivPrice := low[i]
+            bullishDivBar := bar_index - i
+    // Check for price high and RSI high at bar i ago
+    if ta.highest(high, i + 1) == high[i] and ta.highest(rsi, i + 1) == rsi[i]
+        // Bearish divergence condition: price high higher than previous high, RSI high lower than previous high
+        prevPriceHigh = ta.highest(high, i + 2)[1]
+        prevRsiHigh = ta.highest(rsi, i + 2)[1]
+        if high[i] > prevPriceHigh and rsi[i] < prevRsiHigh
+            bearishDiv := true
+            bearishDivPrice := high[i]
+            bearishDivBar := bar_index - i
+
+// Plot RSI in a separate pane
+plot(rsi, "RSI", color=color.blue)
+hline(70, "Overbought", color=color.red, linestyle=hline.style_dashed)
+hline(30, "Oversold", color=color.green, linestyle=hline.style_dashed)
+hline(50, "Middle", color=color.gray)
+
+// Plot divergence signals on price chart
+if bullishDiv and bullishDivBar == bar_index
+    label.new(bar_index, low, "Bull Div", style=label.style_label_up, color=color.green, textcolor=color.white, size=size.small)
+    plotshape(true, title="Bullish Divergence", location=location.belowbar, color=color.green, style=shape.triangleup, size=size.small)
+
+if bearishDiv and bearishDivBar == bar_index
+    label.new(bar_index, high, "Bear Div", style=label.style_label_down, color=color.red, textcolor=color.white, size=size.small)
+    plotshape(true, title="Bearish Divergence", location=location.abovebar, color=color.red, style=shape.triangledown, size=size.small)

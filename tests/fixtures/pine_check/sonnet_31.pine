@@ -1,0 +1,59 @@
+//@version=6
+strategy("RSI + MACD + Bollinger Bands", overlay = true,
+     default_qty_type = strategy.percent_of_equity, default_qty_value = 100,
+     commission_type = strategy.commission.percent, commission_value = 0.05)
+
+// --- Inputs ---
+int   rsiLenInput    = input.int(14, "RSI length", minval = 2, group = "RSI")
+float rsiLongMax     = input.float(45, "Long only if RSI below", group = "RSI")
+float rsiShortMin    = input.float(55, "Short only if RSI above", group = "RSI")
+
+int   macdFastInput  = input.int(12, "MACD fast", minval = 1, group = "MACD")
+int   macdSlowInput  = input.int(26, "MACD slow", minval = 1, group = "MACD")
+int   macdSigInput   = input.int(9,  "MACD signal", minval = 1, group = "MACD")
+
+int   bbLenInput     = input.int(20, "BB length", minval = 2, group = "Bollinger Bands")
+float bbMultInput    = input.float(2.0, "BB multiplier", minval = 0.1, group = "Bollinger Bands")
+int   lookbackInput  = input.int(5, "Band-touch lookback (bars)", minval = 1, group = "Bollinger Bands")
+
+float stopPctInput   = input.float(2.0, "Stop-loss %", minval = 0.1, group = "Risk")
+
+// --- Indicators ---
+float rsi = ta.rsi(close, rsiLenInput)
+[macdLine, signalLine, histLine] = ta.macd(close, macdFastInput, macdSlowInput, macdSigInput)
+[bbMid, bbUpper, bbLower] = ta.bb(close, bbLenInput, bbMultInput)
+
+// --- Conditions ---
+// Did price pierce the lower/upper band within the last N bars?
+bool touchedLower = ta.lowest(low - bbLower, lookbackInput) <= 0
+bool touchedUpper = ta.highest(high - bbUpper, lookbackInput) >= 0
+
+bool macdUp   = ta.crossover(macdLine, signalLine)
+bool macdDown = ta.crossunder(macdLine, signalLine)
+
+bool longSignal  = macdUp and rsi < rsiLongMax and touchedLower
+bool shortSignal = macdDown and rsi > rsiShortMin and touchedUpper
+
+// --- Entries ---
+if longSignal
+    strategy.entry("Long", strategy.long)
+if shortSignal
+    strategy.entry("Short", strategy.short)
+
+// --- Exits: stop-loss, with the BB basis as the profit target ---
+if strategy.position_size > 0
+    strategy.exit("Exit Long", "Long",
+         stop  = strategy.position_avg_price * (1 - stopPctInput / 100),
+         limit = bbMid)
+if strategy.position_size < 0
+    strategy.exit("Exit Short", "Short",
+         stop  = strategy.position_avg_price * (1 + stopPctInput / 100),
+         limit = bbMid)
+
+// --- Visuals ---
+plot(bbMid, "BB basis", color.gray)
+pU = plot(bbUpper, "BB upper", color.new(color.blue, 40))
+pL = plot(bbLower, "BB lower", color.new(color.blue, 40))
+fill(pU, pL, color.new(color.blue, 92))
+plotshape(longSignal,  "Long signal",  shape.triangleup,   location.belowbar, color.lime,    size = size.small)
+plotshape(shortSignal, "Short signal", shape.triangledown, location.abovebar, color.fuchsia, size = size.small)

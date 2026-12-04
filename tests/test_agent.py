@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 import pytest
 from pydantic_ai.exceptions import ModelHTTPError
-from pydantic_ai.messages import ModelRequest, ToolReturnPart
+from pydantic_ai.messages import ModelRequest, ToolReturnPart, UserPromptPart
 from pydantic_ai.models.test import TestModel
 
 from agent import (
@@ -128,7 +128,7 @@ class TestRetrieveTool:
 
 
 # ---------------------------------------------------------------------------
-# references() — counts the chunks the retrieve tool returned during a run.
+# references() — counts the chunks the retrieve tool returned for the last question.
 # ---------------------------------------------------------------------------
 
 
@@ -153,12 +153,26 @@ class TestReferences:
             return ToolReturnPart(tool_name="retrieve", content="docs", metadata=list(urls))
 
         result = MagicMock()
-        result.new_messages.return_value = [
+        result.all_messages.return_value = [
             ModelRequest(parts=[tool_return("https://docs.tv/a", "https://docs.tv/b")]),
             ModelRequest(parts=[tool_return("https://docs.tv/b")]),
         ]
 
         assert references(result) == 2
+
+    def test_leaves_out_the_chunks_of_an_earlier_question(self) -> None:
+        def tool_return(url: str) -> ToolReturnPart:
+            return ToolReturnPart(tool_name="retrieve", content="docs", metadata=[url])
+
+        result = MagicMock()
+        result.all_messages.return_value = [
+            ModelRequest(parts=[UserPromptPart(content="How do I plot a line?")]),
+            ModelRequest(parts=[tool_return("https://docs.tv/a")]),
+            ModelRequest(parts=[UserPromptPart(content="And an area?")]),
+            ModelRequest(parts=[tool_return("https://docs.tv/b")]),
+        ]
+
+        assert references(result) == 1
 
 
 # ---------------------------------------------------------------------------

@@ -1,0 +1,19 @@
+//@version=6
+indicator("Volatility-Adaptive MA", overlay = true)
+
+int maLength = input.int(20, "MA length", minval = 1)
+int volLength = input.int(14, "Volatility length", minval = 1)
+float threshold = input.float(1.0, "Volatility threshold (%)", minval = 0.0, step = 0.1)
+
+// ATR as a percentage of price provides a normalized volatility measure.
+float volatilityPct = close != 0 ? ta.atr(volLength) / close * 100 : na
+
+// Calculate both averages on every bar.
+float emaValue = ta.ema(close, maLength)
+float smaValue = ta.sma(close, maLength)
+
+// Use EMA when volatility exceeds the threshold; otherwise use SMA.
+bool isHighVolatility = volatilityPct > threshold
+float adaptiveMA = isHighVolatility ? emaValue : smaValue
+
+plot(adaptiveMA, "Adaptive MA", color = isHighVolatility ? color.orange : color.aqua, linewidth = 2)

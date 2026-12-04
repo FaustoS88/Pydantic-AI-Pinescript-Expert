@@ -1,0 +1,19 @@
+//@version=6
+library("MyMathLib")
+
+// Non-exported helper: only available inside the library
+totalAbsChange(series float src, simple int length) =>
+    math.sum(math.abs(ta.change(src)), length)
+
+//@function Calculates the ratio of a series' range over `length` bars
+//         to the sum of its absolute one-bar changes.
+//@param src The series to analyze.
+//@param length Number of bars to use.
+//@returns The range ratio, or na if there is no change.
+export rangeRatio(series float src, simple int length) =>
+    float range_ = ta.highest(src, length) - ta.lowest(src, length)
+    float total  = totalAbsChange(src, length)
+    total == 0 ? na : range_ / total
+
+// Demonstration code (not accessible to importing scripts)
+plot(rangeRatio(close, 20), "Range ratio")

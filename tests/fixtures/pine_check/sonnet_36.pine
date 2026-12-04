@@ -1,0 +1,23 @@
+//@version=6
+indicator("Volatility-Adaptive MA (EMA/SMA)", overlay = true)
+
+int   maLengthInput   = input.int(20, "MA length", minval = 2)
+int   atrLengthInput  = input.int(14, "ATR length", minval = 1)
+int   baseLengthInput = input.int(100, "Volatility baseline length", minval = 2)
+float thresholdInput  = input.float(1.0, "High-volatility threshold (ATR / baseline)", minval = 0.1, step = 0.1)
+
+// Calculate everything in the global scope so every ta.*() call runs on every bar.
+float emaValue = ta.ema(close, maLengthInput)
+float smaValue = ta.sma(close, maLengthInput)
+float atrValue = ta.atr(atrLengthInput)
+float atrBase  = ta.sma(atrValue, baseLengthInput)
+
+// Volatility ratio: above the threshold = "high volatility".
+float volRatio = atrValue / atrBase
+bool  highVol  = volRatio > thresholdInput
+
+// Select the result AFTER both averages are calculated.
+float adaptiveMA = highVol ? emaValue : smaValue
+
+plot(adaptiveMA, "Adaptive MA", highVol ? color.orange : color.aqua, 2)
+bgcolor(highVol ? color.new(color.orange, 92) : na)

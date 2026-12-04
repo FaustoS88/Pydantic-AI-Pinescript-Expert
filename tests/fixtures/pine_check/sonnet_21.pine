@@ -1,0 +1,43 @@
+//@version=6
+indicator("RSI with Overbought/Oversold", shorttitle = "RSI OB/OS", overlay = false)
+
+// ── Inputs ──
+int   lengthInput = input.int(14, "RSI Length", minval = 2)
+float srcInput    = input.source(close, "Source")
+float obInput     = input.float(70.0, "Overbought level", minval = 50, maxval = 100)
+float osInput     = input.float(30.0, "Oversold level",   minval = 0,   maxval = 50)
+
+// ── Calculation ──
+float rsi = ta.rsi(srcInput, lengthInput)
+
+// ── Conditions ──
+bool isOverbought = rsi >= obInput
+bool isOversold   = rsi <= osInput
+bool crossUpOS    = ta.crossover(rsi, osInput)    // leaving oversold
+bool crossDownOB  = ta.crossunder(rsi, obInput)   // leaving overbought
+
+// ── Colors ──
+color rsiColor = isOverbought ? color.red : isOversold ? color.green : color.blue
+
+// ── Plots ──
+plot(rsi, "RSI", rsiColor, 2)
+
+// ── Levels ──
+obLine  = hline(obInput, "Overbought", color.new(color.red, 30),   hline.style_dashed)
+midLine = hline(50,      "Middle",     color.new(color.gray, 50),  hline.style_dotted)
+osLine  = hline(osInput, "Oversold",   color.new(color.green, 30), hline.style_dashed)
+
+// Shade the zones (fill() works with hline objects)
+fill(obLine, midLine, color.new(color.red,   92), "Overbought zone")
+fill(midLine, osLine, color.new(color.green, 92), "Oversold zone")
+
+// ── Signals ──
+plotshape(crossUpOS,   "Buy signal",  shape.triangleup,   location.bottom, color.green, size = size.tiny)
+plotshape(crossDownOB, "Sell signal", shape.triangledown, location.top,    color.red,   size = size.tiny)
+
+// Background highlight when in extreme zones
+bgcolor(isOverbought ? color.new(color.red, 85) : isOversold ? color.new(color.green, 85) : na)
+
+// ── Alerts ──
+alertcondition(crossUpOS,   "RSI leaves oversold",   "RSI crossed back above the oversold level")
+alertcondition(crossDownOB, "RSI leaves overbought", "RSI crossed back below the overbought level")

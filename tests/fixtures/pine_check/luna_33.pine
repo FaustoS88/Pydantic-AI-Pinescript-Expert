@@ -1,0 +1,49 @@
+//@version=6
+strategy(
+     "Risk-sized MA crossover",
+     overlay = true,
+     initial_capital = 10000,
+     margin_long = 100,
+     margin_short = 100
+)
+
+fastLen    = input.int(10, "Fast MA", minval = 1)
+slowLen    = input.int(30, "Slow MA", minval = 1)
+stopTicks  = input.int(100, "Stop distance (ticks)", minval = 1)
+riskPct    = input.float(1.0, "Equity risk per trade (%)", minval = 0.01, step = 0.1)
+
+fastMA = ta.sma(close, fastLen)
+slowMA = ta.sma(close, slowLen)
+
+longSignal  = ta.crossover(fastMA, slowMA)
+shortSignal = ta.crossunder(fastMA, slowMA)
+
+// Convert stop distance to price distance, then calculate cash risk per unit.
+stopDistance = stopTicks * syminfo.mintick
+riskPerUnit  = stopDistance * syminfo.pointvalue
+riskAmount   = strategy.equity * riskPct / 100.0
+qty          = riskPerUnit > 0 ? riskAmount / riskPerUnit : na
+
+if longSignal and not na(qty)
+    strategy.entry("Long", strategy.long, qty = qty)
+
+if shortSignal and not na(qty)
+    strategy.entry("Short", strategy.short, qty = qty)
+
+// Attach stop orders at the configured distance from the average entry price.
+if strategy.position_size > 0
+    strategy.exit(
+         "Long stop",
+         from_entry = "Long",
+         stop = strategy.position_avg_price - stopDistance
+    )
+
+if strategy.position_size < 0
+    strategy.exit(
+         "Short stop",
+         from_entry = "Short",
+         stop = strategy.position_avg_price + stopDistance
+    )
+
+plot(fastMA, "Fast MA", color.blue)
+plot(slowMA, "Slow MA", color.orange)

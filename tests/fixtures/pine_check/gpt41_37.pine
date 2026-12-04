@@ -1,0 +1,34 @@
+//@version=6
+strategy("Limit and Market Order Strategy", overlay=true, 
+     backtest_fill_limits_assumption=1,  // price must move 1 tick beyond limit price to fill
+     slippage=2)                         // simulate 2 ticks slippage on market orders
+
+// Define a simple condition for long entry via limit order
+longLimitPrice = close * 0.995  // 0.5% below close
+longLimitCondition = ta.crossover(ta.sma(close, 14), ta.sma(close, 28))
+
+// Define a simple condition for market exit
+exitCondition = ta.crossunder(close, ta.sma(close, 14))
+
+// Place limit order to enter long position
+if (longLimitCondition and strategy.position_size == 0)
+    strategy.entry("LongLimit", strategy.long, qty=10, limit=longLimitPrice)
+
+// Place market order to exit position
+if (exitCondition and strategy.position_size > 0)
+    strategy.close("LongLimit")
+
+// Place a market order to enter short position on another condition
+shortMarketCondition = ta.crossunder(ta.sma(close, 14), ta.sma(close, 28))
+if (shortMarketCondition and strategy.position_size == 0)
+    strategy.entry("ShortMarket", strategy.short, qty=10)
+
+// Place a limit order to exit short position
+shortExitLimitPrice = close * 1.005  // 0.5% above close
+shortExitLimitCondition = ta.crossover(close, ta.sma(close, 14))
+if (shortExitLimitCondition and strategy.position_size < 0)
+    strategy.close("ShortMarket", limit=shortExitLimitPrice)
+
+// Plot limit prices for visualization
+plot(longLimitPrice, "Long Limit Price", color=color.green)
+plot(shortExitLimitPrice, "Short Exit Limit Price", color=color.red)

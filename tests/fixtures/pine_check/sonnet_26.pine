@@ -1,0 +1,101 @@
+//@version=6
+indicator("RSI Divergence Detector", shorttitle = "RSI Div", overlay = false, max_lines_count = 500)
+
+// ————— Inputs
+string GRP_RSI = "RSI"
+string GRP_DIV = "Divergence"
+
+int   rsiLenInput   = input.int(14, "RSI length", minval = 1, group = GRP_RSI)
+float srcInput      = input.source(close, "Source", group = GRP_RSI)
+
+int   lbLInput      = input.int(5, "Pivot lookback left", minval = 1, group = GRP_DIV)
+int   lbRInput      = input.int(5, "Pivot lookback right", minval = 1, group = GRP_DIV)
+int   minBarsInput  = input.int(5, "Min bars between pivots", minval = 1, group = GRP_DIV)
+int   maxBarsInput  = input.int(60, "Max bars between pivots", minval = 1, group = GRP_DIV)
+bool  showRegular   = input.bool(true, "Show regular divergences", group = GRP_DIV)
+bool  showHidden    = input.bool(false, "Show hidden divergences", group = GRP_DIV)
+
+color bullColor     = input.color(color.lime, "Bullish color", group = "Colors")
+color bearColor     = input.color(color.red, "Bearish color", group = "Colors")
+color hiddenBullCol = input.color(color.teal, "Hidden bullish color", group = "Colors")
+color hiddenBearCol = input.color(color.orange, "Hidden bearish color", group = "Colors")
+
+// ————— RSI
+float rsi = ta.rsi(srcInput, rsiLenInput)
+
+plot(rsi, "RSI", color.new(color.purple, 0), 2)
+hline(70, "Overbought", color.gray, hline.style_dashed)
+hline(50, "Midline", color.new(color.gray, 60), hline.style_dotted)
+hline(30, "Oversold", color.gray, hline.style_dashed)
+
+// ————— Pivots (confirmed `lbRInput` bars after they occur)
+float pivotLowRsi  = ta.pivotlow(rsi, lbLInput, lbRInput)
+float pivotHighRsi = ta.pivothigh(rsi, lbLInput, lbRInput)
+
+// ————— Previous pivot storage
+var float prevLowRsi   = na
+var float prevLowPrice = na
+var int   prevLowBar   = na
+var float prevHighRsi   = na
+var float prevHighPrice = na
+var int   prevHighBar   = na
+
+// ————— Divergence flags (reset every bar)
+bool bullDiv       = false
+bool bearDiv       = false
+bool hiddenBullDiv = false
+bool hiddenBearDiv = false
+
+int pivotBar = bar_index - lbRInput
+
+// ————— Pivot lows: bullish divergences
+if not na(pivotLowRsi)
+    float pivotLowPrice = low[lbRInput]
+    if not na(prevLowBar)
+        int gap = pivotBar - prevLowBar
+        if gap >= minBarsInput and gap <= maxBarsInput
+            // Regular bullish: lower price low, higher RSI low
+            if showRegular and pivotLowPrice < prevLowPrice and pivotLowRsi > prevLowRsi
+                bullDiv := true
+                line.new(prevLowBar, prevLowRsi, pivotBar, pivotLowRsi, xloc.bar_index, color = bullColor, width = 2)
+            // Hidden bullish: higher price low, lower RSI low
+            if showHidden and pivotLowPrice > prevLowPrice and pivotLowRsi < prevLowRsi
+                hiddenBullDiv := true
+                line.new(prevLowBar, prevLowRsi, pivotBar, pivotLowRsi, xloc.bar_index, color = hiddenBullCol, width = 2, style = line.style_dashed)
+    prevLowRsi   := pivotLowRsi
+    prevLowPrice := pivotLowPrice
+    prevLowBar   := pivotBar
+
+// ————— Pivot highs: bearish divergences
+if not na(pivotHighRsi)
+    float pivotHighPrice = high[lbRInput]
+    if not na(prevHighBar)
+        int gap = pivotBar - prevHighBar
+        if gap >= minBarsInput and gap <= maxBarsInput
+            // Regular bearish: higher price high, lower RSI high
+            if showRegular and pivotHighPrice > prevHighPrice and pivotHighRsi < prevHighRsi
+                bearDiv := true
+                line.new(prevHighBar, prevHighRsi, pivotBar, pivotHighRsi, xloc.bar_index, color = bearColor, width = 2)
+            // Hidden bearish: lower price high, higher RSI high
+            if showHidden and pivotHighPrice < prevHighPrice and pivotHighRsi > prevHighRsi
+                hiddenBearDiv := true
+                line.new(prevHighBar, prevHighRsi, pivotBar, pivotHighRsi, xloc.bar_index, color = hiddenBearCol, width = 2, style = line.style_dashed)
+    prevHighRsi   := pivotHighRsi
+    prevHighPrice := pivotHighPrice
+    prevHighBar   := pivotBar
+
+// ————— Markers, drawn on the pivot bar (offset back by the right lookback)
+plotshape(bullDiv ? pivotLowRsi : na, "Bullish divergence", shape.labelup, location.absolute,
+     bullColor, offset = -lbRInput, text = "Bull", textcolor = color.black)
+plotshape(bearDiv ? pivotHighRsi : na, "Bearish divergence", shape.labeldown, location.absolute,
+     bearColor, offset = -lbRInput, text = "Bear", textcolor = color.white)
+plotshape(hiddenBullDiv ? pivotLowRsi : na, "Hidden bullish divergence", shape.labelup, location.absolute,
+     hiddenBullCol, offset = -lbRInput, text = "H Bull", textcolor = color.white)
+plotshape(hiddenBearDiv ? pivotHighRsi : na, "Hidden bearish divergence", shape.labeldown, location.absolute,
+     hiddenBearCol, offset = -lbRInput, text = "H Bear", textcolor = color.black)
+
+// ————— Alerts
+alertcondition(bullDiv, "Bullish divergence", "Bullish RSI divergence on {{ticker}} ({{interval}})")
+alertcondition(bearDiv, "Bearish divergence", "Bearish RSI divergence on {{ticker}} ({{interval}})")
+alertcondition(hiddenBullDiv, "Hidden bullish divergence", "Hidden bullish RSI divergence on {{ticker}} ({{interval}})")
+alertcondition(hiddenBearDiv, "Hidden bearish divergence", "Hidden bearish RSI divergence on {{ticker}} ({{interval}})")

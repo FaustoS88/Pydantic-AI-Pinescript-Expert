@@ -1,0 +1,19 @@
+//@version=6
+library()
+
+// Exported function to calculate the sum of two integers
+export int simple addNumbers(int simple a, int simple b) =>
+    a + b
+
+// Internal helper function (not exported)
+int simple multiplyNumbers(int simple a, int simple b) =>
+    a * b
+
+// Exported function that uses the internal helper
+export int simple addAndMultiply(int simple x, int simple y, int simple z) =>
+    multiplyNumbers(addNumbers(x, y), z)
+
+// Demonstration code (not exported)
+if barstate.islast
+    var int result = addAndMultiply(2, 3, 4)
+    label.new(bar_index, high, "2+3 * 4 = " + str.tostring(result))

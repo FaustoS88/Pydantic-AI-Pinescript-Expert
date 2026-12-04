@@ -1,0 +1,8 @@
+//@version=6
+library("MyUtilities", overlay = false)
+
+// Exported functions must declare a type for every parameter.
+export rangeRatio(series float src, simple int length) =>
+    float totalRange = ta.highest(src, length) - ta.lowest(src, length)
+    float totalChange = math.sum(math.abs(ta.change(src)), length)
+    totalChange != 0 ? totalRange / totalChange : na

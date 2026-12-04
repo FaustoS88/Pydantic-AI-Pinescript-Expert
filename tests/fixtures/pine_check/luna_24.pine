@@ -1,0 +1,16 @@
+//@version=6
+indicator("EMA 20/50 Crossovers", overlay = true)
+
+ema20 = ta.ema(close, 20)
+ema50 = ta.ema(close, 50)
+
+plot(ema20, "EMA 20", color.blue, 2)
+plot(ema50, "EMA 50", color.orange, 2)
+
+bullCross = ta.crossover(ema20, ema50)
+bearCross = ta.crossunder(ema20, ema50)
+
+plotshape(bullCross, title = "Bullish crossover", style = shape.triangleup,
+     location = location.belowbar, color = color.lime, size = size.small, text = "BUY")
+plotshape(bearCross, title = "Bearish crossover", style = shape.triangledown,
+     location = location.abovebar, color = color.red, size = size.small, text = "SELL")

@@ -1,0 +1,33 @@
+//@version=6
+strategy("MACD Crossover Strategy", overlay = false)
+
+// Inputs
+int fastLength   = input.int(12, "Fast length", minval = 1)
+int slowLength   = input.int(26, "Slow length", minval = 1)
+int signalLength = input.int(9, "Signal length", minval = 1)
+
+// MACD
+[macdLine, signalLine, histLine] = ta.macd(close, fastLength, slowLength, signalLength)
+
+// Signals
+bool longSignal  = ta.crossover(macdLine, signalLine)
+bool shortSignal = ta.crossunder(macdLine, signalLine)
+
+// Entries: an opposite entry reverses the position.
+if longSignal
+    strategy.entry("Long", strategy.long)
+
+if shortSignal
+    strategy.entry("Short", strategy.short)
+
+// Plots
+plot(macdLine, "MACD", color.blue)
+plot(signalLine, "Signal", color.orange)
+plot(histLine, "Histogram", style = plot.style_columns,
+     color = histLine >= 0 ? color.teal : color.maroon)
+hline(0, "Zero", color.gray)
+
+plotshape(longSignal, "Long signal", shape.triangleup,
+     location.bottom, color.lime, size = size.tiny)
+plotshape(shortSignal, "Short signal", shape.triangledown,
+     location.top, color.red, size = size.tiny)

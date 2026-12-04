@@ -1,0 +1,52 @@
+//@version=6
+strategy("RSI + MACD + Bollinger Bands Strategy", overlay=true)
+
+// Inputs
+rsiLength = input.int(14, "RSI Length")
+rsiOverbought = input.int(70, "RSI Overbought")
+rsiOversold = input.int(30, "RSI Oversold")
+
+macdFastLen = input.int(12, "MACD Fast Length")
+macdSlowLen = input.int(26, "MACD Slow Length")
+macdSignalLen = input.int(9, "MACD Signal Length")
+
+bbLength = input.int(20, "BB Length")
+bbStdDev = input.float(2.0, "BB StdDev")
+
+// Calculate RSI
+rsi = ta.rsi(close, rsiLength)
+
+// Calculate MACD
+[macdLine, signalLine, _] = ta.macd(close, macdFastLen, macdSlowLen, macdSignalLen)
+
+// Calculate Bollinger Bands
+basis = ta.sma(close, bbLength)
+dev = bbStdDev * ta.stdev(close, bbLength)
+upperBB = basis + dev
+lowerBB = basis - dev
+
+// Plot Bollinger Bands
+plot(basis, color=color.orange)
+plot(upperBB, color=color.green)
+plot(lowerBB, color=color.red)
+
+// Entry conditions:
+// Long when RSI is oversold, MACD line crosses above signal, and price closes below lower BB
+longCondition = (rsi < rsiOversold) and ta.crossover(macdLine, signalLine) and close < lowerBB
+
+// Short when RSI is overbought, MACD line crosses below signal, and price closes above upper BB
+shortCondition = (rsi > rsiOverbought) and ta.crossunder(macdLine, signalLine) and close > upperBB
+
+// Enter trades
+if (longCondition)
+    strategy.entry("Long", strategy.long)
+
+if (shortCondition)
+    strategy.entry("Short", strategy.short)
+
+// Optional: Plot RSI and MACD for reference
+plot(rsi, "RSI", color=color.blue)
+hline(rsiOverbought, "RSI Overbought", color=color.red)
+hline(rsiOversold, "RSI Oversold", color=color.green)
+
+plot(macdLine - signalLine, "MACD Histogram", color=color.purple, style=plot.style_histogram)

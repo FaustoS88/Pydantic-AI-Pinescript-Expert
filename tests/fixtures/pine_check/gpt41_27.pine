@@ -1,0 +1,60 @@
+//@version=6
+strategy("ATR Trailing Stop Loss Strategy", overlay=true)
+
+// Input parameters
+SWING_LOOKBACK = input.int(5, "Swing Lookback Period")
+atrLength = input.int(14, "ATR Length")
+atrMultiplier = input.float(1.5, "ATR Multiplier")
+
+// Calculate moving averages
+maFast = ta.sma(close, 14)
+maSlow = ta.sma(close, 28)
+
+// ATR calculation
+atr = ta.atr(atrLength)
+
+// Function to calculate ATR trailing stop
+// isLong: true for long position trailing stop, false for short
+f_atrTrailingStop(calcStop, length, isLong) =>
+    var float stop = na
+    if calcStop
+        if isLong
+            // Highest high over lookback period minus ATR buffer
+            stopPrice = ta.highest(high, length) - atrMultiplier * atr
+            stop := math.max(nz(stop), stopPrice)
+        else
+            // Lowest low over lookback period plus ATR buffer
+            stopPrice = ta.lowest(low, length) + atrMultiplier * atr
+            stop := math.min(nz(stop), stopPrice)
+    else
+        stop := na
+    stop
+
+// Entry conditions
+longCondition = ta.crossover(maFast, maSlow) and strategy.position_size <= 0
+shortCondition = ta.crossunder(maFast, maSlow) and strategy.position_size >= 0
+
+// Calculate trailing stops
+inLong = strategy.position_size > 0
+inShort = strategy.position_size < 0
+
+longStop = f_atrTrailingStop(inLong, SWING_LOOKBACK, true)
+shortStop = f_atrTrailingStop(inShort, SWING_LOOKBACK, false)
+
+// Entries
+if longCondition
+    strategy.entry("Long", strategy.long)
+if shortCondition
+    strategy.entry("Short", strategy.short)
+
+// Exits with trailing stops updated every bar
+if inLong
+    strategy.exit("Long Exit", from_entry="Long", stop=longStop)
+if inShort
+    strategy.exit("Short Exit", from_entry="Short", stop=shortStop)
+
+// Plot MAs and trailing stops for visualization
+plot(maFast, "Fast MA", color=color.new(color.blue, 0))
+plot(maSlow, "Slow MA", color=color.new(color.orange, 0))
+plot(inLong ? longStop : na, "Long ATR Trailing Stop", color=color.red, linewidth=2, style=plot.style_linebr)
+plot(inShort ? shortStop : na, "Short ATR Trailing Stop", color=color.green, linewidth=2, style=plot.style_linebr)

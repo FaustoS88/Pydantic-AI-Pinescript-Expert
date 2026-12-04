@@ -1,0 +1,14 @@
+//@version=6
+indicator("RSI with Overbought/Oversold Levels", shorttitle="RSI", overlay=false)
+
+int lengthInput = input.int(14, "RSI Length", minval=1)
+float sourceInput = input.source(close, "Source")
+float overboughtInput = input.float(70, "Overbought Level")
+float oversoldInput = input.float(30, "Oversold Level")
+
+float rsiValue = ta.rsi(sourceInput, lengthInput)
+
+plot(rsiValue, "RSI", color=color.blue, linewidth=2)
+hline(overboughtInput, "Overbought", color=color.red, linestyle=hline.style_dashed)
+hline(50, "Middle", color=color.gray, linestyle=hline.style_dotted)
+hline(oversoldInput, "Oversold", color=color.lime, linestyle=hline.style_dashed)

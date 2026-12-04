@@ -1,0 +1,37 @@
+//@version=6
+indicator("Multi-asset technical score", overlay = true)
+
+string tf = input.timeframe("", "Calculation timeframe")
+string s1 = input.symbol("NASDAQ:AAPL", "Asset 1")
+string s2 = input.symbol("NASDAQ:MSFT", "Asset 2")
+string s3 = input.symbol("NASDAQ:NVDA", "Asset 3")
+string s4 = input.symbol("AMEX:SPY", "Asset 4")
+
+// Score is calculated in each symbol's requested context.
+scoreForSymbol() =>
+    float fast = ta.sma(close, 20)
+    float slow = ta.sma(close, 50)
+    float rsiValue = ta.rsi(close, 14)
+    (close > slow ? 1 : 0) +
+      (fast > slow ? 1 : 0) +
+      (rsiValue > 50 ? 1 : 0)
+
+int score1 = request.security(s1, tf, scoreForSymbol())
+int score2 = request.security(s2, tf, scoreForSymbol())
+int score3 = request.security(s3, tf, scoreForSymbol())
+int score4 = request.security(s4, tf, scoreForSymbol())
+
+var table panel = table.new(position.top_right, 2, 5, border_width = 1)
+
+if barstate.islast
+    table.cell(panel, 0, 0, "Asset")
+    table.cell(panel, 1, 0, "Score")
+
+    table.cell(panel, 0, 1, s1)
+    table.cell(panel, 1, 1, str.tostring(score1) + "/3")
+    table.cell(panel, 0, 2, s2)
+    table.cell(panel, 1, 2, str.tostring(score2) + "/3")
+    table.cell(panel, 0, 3, s3)
+    table.cell(panel, 1, 3, str.tostring(score3) + "/3")
+    table.cell(panel, 0, 4, s4)
+    table.cell(panel, 1, 4, str.tostring(score4) + "/3")

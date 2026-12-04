@@ -1,0 +1,28 @@
+//@version=6
+strategy("Long on Bollinger Band Breakout", overlay=true)
+
+// Bollinger Bands parameters
+length = 20
+mult = 2.0
+
+// Calculate Bollinger Bands
+basis = ta.sma(close, length)
+dev = mult * ta.stdev(close, length)
+upper = basis + dev
+lower = basis - dev
+
+// Plot Bollinger Bands
+plot(basis, color=color.orange, title="Basis (SMA)")
+plot(upper, color=color.blue, title="Upper Band")
+plot(lower, color=color.blue, title="Lower Band")
+
+// Entry condition: price breaks above upper band
+longCondition = close > upper and close[1] <= upper[1]
+
+if (longCondition)
+    strategy.entry("Long", strategy.long)
+
+// Optional: exit condition example (e.g., close below basis)
+exitCondition = close < basis
+if (exitCondition and strategy.position_size > 0)
+    strategy.close("Long")

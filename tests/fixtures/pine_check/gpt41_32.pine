@@ -1,0 +1,18 @@
+//@version=6
+indicator("MTF RSI Example", overlay=false)
+
+// Input: multiple of current timeframe
+tfMult = input.float(4, minval=1, title="Higher TF multiple")
+
+// Calculate higher timeframe string based on current chart timeframe
+htf = timeframe.from_seconds(int(timeframe.in_seconds() * tfMult))
+
+// Calculate RSI on current timeframe
+rsi_current = ta.rsi(close, 14)
+
+// Calculate RSI on higher timeframe (non-repainting)
+rsi_htf = request.security(syminfo.tickerid, htf, ta.rsi(close[1], 14), lookahead=barmerge.lookahead_on)
+
+// Plot both RSIs
+plot(rsi_current, color=color.silver, title="Current TF RSI")
+plot(rsi_htf, color=color.green, title="Higher TF RSI")

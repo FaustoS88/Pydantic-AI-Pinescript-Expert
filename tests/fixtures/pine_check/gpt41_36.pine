@@ -1,0 +1,23 @@
+//@version=6
+indicator("Adaptive MA (EMA/SMA by Volatility)", overlay=true)
+
+// Inputs
+length = input.int(21, "MA Length")
+volLength = input.int(14, "Volatility Length")
+volThreshold = input.float(1.0, "Volatility Threshold (ATR)", step=0.1)
+
+// Calculate volatility using ATR
+atrValue = ta.atr(volLength)
+
+// Calculate EMA and SMA
+emaVal = ta.ema(close, length)
+smaVal = ta.sma(close, length)
+
+// Adaptive MA: use EMA when volatility is above threshold, SMA otherwise
+adaptiveMA = atrValue > volThreshold ? emaVal : smaVal
+
+// Plot
+plot(adaptiveMA, color=color.orange, title="Adaptive MA")
+plot(atrValue, color=color.blue, title="ATR (Volatility)", style=plot.style_stepline, linewidth=1, display=display.none)
+
+// Optional: plot threshold line on a separate pane or as a horizontal line for reference

@@ -1,0 +1,17 @@
+//@version=6
+indicator("Bollinger Bands", shorttitle = "BB", overlay = true)
+
+int   length = input.int(20, "Length", minval = 1)
+float source = input.source(close, "Source")
+float multiplier = input.float(2.0, "Standard deviation", minval = 0.1, step = 0.1)
+
+float basis = ta.sma(source, length)
+float deviation = multiplier * ta.stdev(source, length)
+float upper = basis + deviation
+float lower = basis - deviation
+
+pBasis = plot(basis, "Basis", color = color.blue)
+pUpper = plot(upper, "Upper band", color = color.teal)
+pLower = plot(lower, "Lower band", color = color.teal)
+
+fill(pUpper, pLower, color = color.new(color.teal, 90), title = "Band fill")

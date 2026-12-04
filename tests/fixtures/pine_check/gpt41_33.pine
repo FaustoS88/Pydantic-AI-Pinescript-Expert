@@ -1,0 +1,45 @@
+//@version=6
+strategy("Risk Managed Strategy", overlay=true, margin_long=100, margin_short=100)
+
+// === Inputs ===
+riskPercent = input.float(1.0, "Risk % per Trade", minval=0.1, maxval=10, step=0.1) / 100
+stopLossTicks = input.int(20, "Stop Loss Distance (ticks)", minval=1)
+takeProfitRR = input.float(2.0, "Risk:Reward Ratio", minval=1.0)
+
+// === Calculate stop loss and position size ===
+// Calculate monetary risk per contract
+tickValue = syminfo.mintick * syminfo.pointvalue
+riskPerContract = stopLossTicks * tickValue
+
+// Calculate total risk amount in currency
+riskAmount = strategy.equity * riskPercent
+
+// Calculate position size to risk fixed % of equity
+posSize = math.floor(riskAmount / riskPerContract)
+
+// === Entry condition (example: simple moving average crossover) ===
+fastMA = ta.sma(close, 10)
+slowMA = ta.sma(close, 30)
+longCondition = ta.crossover(fastMA, slowMA)
+shortCondition = ta.crossunder(fastMA, slowMA)
+
+// === Entry orders with calculated position size ===
+if (longCondition)
+    strategy.entry("Long", strategy.long, qty=posSize)
+
+if (shortCondition)
+    strategy.entry("Short", strategy.short, qty=posSize)
+
+// === Set stop loss and take profit prices ===
+if (strategy.position_size > 0)
+    stopPrice = strategy.position_avg_price - stopLossTicks * syminfo.mintick
+    takeProfitPrice = strategy.position_avg_price + stopLossTicks * takeProfitRR * syminfo.mintick
+    strategy.exit("Exit Long", from_entry="Long", stop=stopPrice, limit=takeProfitPrice)
+
+if (strategy.position_size < 0)
+    stopPrice = strategy.position_avg_price + stopLossTicks * syminfo.mintick
+    takeProfitPrice = strategy.position_avg_price - stopLossTicks * takeProfitRR * syminfo.mintick
+    strategy.exit("Exit Short", from_entry="Short", stop=stopPrice, limit=takeProfitPrice)
+
+// === Optional: limit max position size ===
+strategy.risk.max_position_size(posSize)

@@ -1,0 +1,35 @@
+//@version=6
+strategy("BB Upper Breakout Long", overlay = true, default_qty_type = strategy.percent_of_equity, default_qty_value = 100, initial_capital = 10000, commission_type = strategy.commission.percent, commission_value = 0.05)
+
+// ── Inputs ──
+int   lengthInput = input.int(20, "BB Length", minval = 1)
+float multInput   = input.float(2.0, "BB StdDev Multiplier", minval = 0.001, step = 0.1)
+float slPercent   = input.float(2.0, "Stop Loss %", minval = 0.0, step = 0.1, tooltip = "Set to 0 to disable the stop loss.")
+
+// ── Bollinger Bands ──
+[basis, upper, lower] = ta.bb(close, lengthInput, multInput)
+
+// ── Conditions ──
+bool breakoutUp = ta.crossover(close, upper)
+bool exitLong   = ta.crossunder(close, basis)
+
+// ── Entry ──
+if breakoutUp and strategy.position_size == 0
+    strategy.entry("Long", strategy.long)
+
+// ── Exit: close back below the basis ──
+if exitLong
+    strategy.close("Long", comment = "Below basis")
+
+// ── Optional stop loss, based on the average entry price ──
+if slPercent > 0 and strategy.position_size > 0
+    float stopPrice = strategy.position_avg_price * (1 - slPercent / 100)
+    strategy.exit("SL", "Long", stop = stopPrice)
+
+// ── Plots ──
+plot(basis, "Basis", color.orange)
+upperPlot = plot(upper, "Upper", color.teal)
+lowerPlot = plot(lower, "Lower", color.teal)
+fill(upperPlot, lowerPlot, color.new(color.teal, 90), "Band fill")
+
+plotshape(breakoutUp, "Breakout", shape.triangleup, location.belowbar, color.lime, size = size.tiny)

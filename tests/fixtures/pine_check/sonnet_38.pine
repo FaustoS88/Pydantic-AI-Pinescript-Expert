@@ -1,0 +1,73 @@
+//@version=6
+indicator("Multi-asset scoring", overlay = true)
+
+// ── Inputs ──────────────────────────────────────────────
+string tfInput  = input.timeframe("D", "Timeframe")
+string s1 = input.symbol("BINANCE:BTCUSDT", "Symbol 1")
+string s2 = input.symbol("BINANCE:ETHUSDT", "Symbol 2")
+string s3 = input.symbol("BINANCE:SOLUSDT", "Symbol 3")
+string s4 = input.symbol("BINANCE:BNBUSDT", "Symbol 4")
+string s5 = input.symbol("BINANCE:XRPUSDT", "Symbol 5")
+
+float wTrend = input.float(2.0, "Trend weight",    minval = 0)
+float wMom   = input.float(1.0, "Momentum weight", minval = 0)
+float wRsi   = input.float(1.0, "RSI weight",      minval = 0)
+float wMacd  = input.float(1.0, "MACD weight",     minval = 0)
+
+// ── Scoring function (runs in each symbol's context) ────
+scoreCalc() =>
+    float rsi      = ta.rsi(close, 14)
+    float emaFast  = ta.ema(close, 20)
+    float emaSlow  = ta.ema(close, 50)
+    float roc      = ta.roc(close, 20)
+    [macdLine, signalLine, _] = ta.macd(close, 12, 26, 9)
+
+    float score = 0.0
+    // Trend: price above both EMAs and fast above slow
+    score += wTrend * ((close > emaFast ? 0.5 : -0.5) + (emaFast > emaSlow ? 0.5 : -0.5))
+    // Momentum: sign of 20-bar rate of change
+    score += wMom * math.sign(nz(roc))
+    // RSI: scaled from -1 to +1 around 50
+    score += wRsi * math.max(-1.0, math.min(1.0, (nz(rsi, 50) - 50) / 20))
+    // MACD: line above signal
+    score += wMacd * (macdLine > signalLine ? 1 : -1)
+
+    [score, rsi, roc]
+
+// ── Request data for every symbol ───────────────────────
+var array<string> symbols = array.from(s1, s2, s3, s4, s5)
+
+array<float> scores = array.new<float>()
+array<float> rsis   = array.new<float>()
+array<float> rocs   = array.new<float>()
+
+for sym in symbols
+    [sc, r, ro] = request.security(sym, tfInput, scoreCalc(), lookahead = barmerge.lookahead_off)
+    scores.push(nz(sc))
+    rsis.push(nz(r))
+    rocs.push(nz(ro))
+
+// ── Rank and display ────────────────────────────────────
+var table tbl = table.new(position.top_right, 5, symbols.size() + 1,
+     bgcolor = color.new(color.gray, 85), border_width = 1)
+
+if barstate.islast
+    array<int> order = scores.sort_indices(order.descending)
+
+    tbl.cell(0, 0, "Rank",   text_color = color.white, bgcolor = color.new(color.blue, 30))
+    tbl.cell(1, 0, "Symbol", text_color = color.white, bgcolor = color.new(color.blue, 30))
+    tbl.cell(2, 0, "Score",  text_color = color.white, bgcolor = color.new(color.blue, 30))
+    tbl.cell(3, 0, "RSI",    text_color = color.white, bgcolor = color.new(color.blue, 30))
+    tbl.cell(4, 0, "ROC %",  text_color = color.white, bgcolor = color.new(color.blue, 30))
+
+    for i = 0 to order.size() - 1
+        int idx = order.get(i)
+        string name = array.last(str.split(symbols.get(idx), ":"))
+        float sc = scores.get(idx)
+        color c = sc > 0 ? color.new(color.green, 60) : sc < 0 ? color.new(color.red, 60) : na
+
+        tbl.cell(0, i + 1, str.tostring(i + 1))
+        tbl.cell(1, i + 1, name)
+        tbl.cell(2, i + 1, str.tostring(sc, "#.##"), bgcolor = c)
+        tbl.cell(3, i + 1, str.tostring(rsis.get(idx), "#.#"))
+        tbl.cell(4, i + 1, str.tostring(rocs.get(idx), "#.##"))

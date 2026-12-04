@@ -1,0 +1,19 @@
+//@version=6
+strategy("HTF trend strategy", overlay = true)
+
+string htf = input.timeframe("1D", "Higher timeframe")
+int length = input.int(20, "HTF EMA length", minval = 1)
+
+// Confirmed HTF values; stable on historical and realtime bars.
+float htfClose = request.security(
+     syminfo.tickerid, htf, close[1],
+     lookahead = barmerge.lookahead_on
+)
+float htfEma = request.security(
+     syminfo.tickerid, htf, ta.ema(close, length)[1],
+     lookahead = barmerge.lookahead_on
+)
+
+bool longSignal = ta.crossover(close, htfEma) and htfClose > htfEma
+if longSignal
+    strategy.entry("Long", strategy.long)

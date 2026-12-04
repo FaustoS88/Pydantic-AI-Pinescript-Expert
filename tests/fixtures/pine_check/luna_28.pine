@@ -1,0 +1,7 @@
+//@version=6
+indicator("Volume-Weighted Moving Average", overlay = true)
+
+int lengthInput = input.int(20, "Length", minval = 1)
+float vwmaValue = ta.vwma(close, lengthInput)
+
+plot(vwmaValue, "VWMA", color.orange, linewidth = 2)

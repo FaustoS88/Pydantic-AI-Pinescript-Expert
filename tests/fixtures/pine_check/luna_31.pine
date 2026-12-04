@@ -1,0 +1,52 @@
+//@version=6
+strategy("RSI + MACD + Bollinger Bands", overlay = true)
+
+// RSI settings
+int rsiLength = input.int(14, "RSI Length", minval = 1)
+float rsiOversold = input.float(30, "RSI Oversold", minval = 0, maxval = 100)
+float rsiOverbought = input.float(70, "RSI Overbought", minval = 0, maxval = 100)
+
+// MACD settings
+int macdFast = input.int(12, "MACD Fast Length", minval = 1)
+int macdSlow = input.int(26, "MACD Slow Length", minval = 1)
+int macdSignalLength = input.int(9, "MACD Signal Length", minval = 1)
+
+// Bollinger Band settings
+int bbLength = input.int(20, "BB Length", minval = 1)
+float bbMultiplier = input.float(2.0, "BB Standard Deviation", minval = 0.1)
+
+// Indicator calculations
+float rsi = ta.rsi(close, rsiLength)
+[macdLine, signalLine, _] = ta.macd(close, macdFast, macdSlow, macdSignalLength)
+
+float bbBasis = ta.sma(close, bbLength)
+float bbDeviation = ta.stdev(close, bbLength) * bbMultiplier
+float bbUpper = bbBasis + bbDeviation
+float bbLower = bbBasis - bbDeviation
+
+// Require all three indicators to agree on the same bar.
+bool longSignal =
+     rsi < rsiOversold and
+     close < bbLower and
+     ta.crossover(macdLine, signalLine)
+
+bool shortSignal =
+     rsi > rsiOverbought and
+     close > bbUpper and
+     ta.crossunder(macdLine, signalLine)
+
+// Opposite strategy.entry() orders reverse the current position.
+if longSignal
+    strategy.entry("Long", strategy.long)
+
+if shortSignal
+    strategy.entry("Short", strategy.short)
+
+// Plot the Bollinger Bands on the price chart.
+plot(bbBasis, "BB Basis", color = color.gray)
+upperPlot = plot(bbUpper, "BB Upper", color = color.blue)
+lowerPlot = plot(bbLower, "BB Lower", color = color.blue)
+fill(upperPlot, lowerPlot, color.new(color.blue, 90))
+
+plotshape(longSignal, "Long signal", shape.triangleup, location.belowbar, color.lime, size = size.small)
+plotshape(shortSignal, "Short signal", shape.triangledown, location.abovebar, color.red, size = size.small)

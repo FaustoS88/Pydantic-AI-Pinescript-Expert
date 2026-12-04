@@ -1,0 +1,12 @@
+//@version=6
+strategy("Guarded lookback example", max_bars_back = 5000)
+
+int lookback = input.int(100, "Lookback", minval = 1, maxval = 5000)
+
+bool enoughBars = bar_index >= lookback
+float priorClose = enoughBars ? close[lookback] : na
+
+if enoughBars and not na(priorClose)
+    // Example condition; replace with your strategy logic.
+    if close > priorClose
+        strategy.entry("Long", strategy.long)

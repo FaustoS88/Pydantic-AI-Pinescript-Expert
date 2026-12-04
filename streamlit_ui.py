@@ -9,6 +9,7 @@ import asyncio
 import logging
 import os
 import pickle
+from collections.abc import Callable
 from pathlib import Path
 
 import streamlit as st
@@ -17,6 +18,7 @@ from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, UserProm
 from agent import references, run_agent
 from config import configured_key
 from db import database_connect, validate_schema
+from validation import status_line
 
 # the agent's steps and errors go to the terminal log
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
@@ -112,11 +114,11 @@ async def verify_setup():
 # ---------------------------------------------------------------------------
 
 
-async def process_query(prompt: str, history: list[dict]):
+async def process_query(prompt: str, history: list[dict], on_status: Callable[[str], None]):
     model_history = build_message_history(history) if history else None
 
     with st.spinner("Generating response..."):
-        result = await run_agent(prompt, message_history=model_history)
+        result = await run_agent(prompt, message_history=model_history, on_status=on_status)
     if result is None:
         raise RuntimeError("no response from the agent (details in the terminal log)")
     return result.output, references(result)
@@ -173,6 +175,8 @@ for message in st.session_state.messages:
         st.markdown(message["content"])
         if message["role"] == "assistant" and "snippets" in message:
             st.caption(f"Retrieved {message['snippets']} document references")
+        if message.get("validation"):
+            st.caption(message["validation"])
 
 # Handle new user input, typed or from an example button
 if prompt := st.chat_input("Ask about Pine Script") or example_prompt:
@@ -189,13 +193,22 @@ if prompt := st.chat_input("Ask about Pine Script") or example_prompt:
         try:
             # Pass ALL previous messages (user + assistant) for context
             previous = st.session_state.messages[:-1]
-            response, snippets = asyncio.run(process_query(prompt, previous))
+            response, snippets = asyncio.run(
+                process_query(prompt, previous, on_status=placeholder.markdown)
+            )
 
             placeholder.markdown(response)
             st.caption(f"Retrieved {snippets} document references")
+            if validation := status_line(response):
+                st.caption(validation)
 
             st.session_state.messages.append(
-                {"role": "assistant", "content": response, "snippets": snippets}
+                {
+                    "role": "assistant",
+                    "content": response,
+                    "snippets": snippets,
+                    "validation": validation,
+                }
             )
             save_chat_history(st.session_state.messages)
 

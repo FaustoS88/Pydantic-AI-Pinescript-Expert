@@ -1,0 +1,50 @@
+//@version=6
+indicator("Pivot Support & Resistance", "S/R Pivots", overlay = true, max_lines_count = 500)
+
+// ── Inputs ──────────────────────────────────────────────────────────────
+color hiPivotColorInput = input.color(color.red,   "Resistance (pivot high) color")
+color loPivotColorInput = input.color(color.green, "Support (pivot low) color")
+int   pivotSizeInput    = input.int(5, "Pivot lookback / look forward", minval = 1)
+int   maxLineLengthInput = input.int(100, "Maximum line length (bars)", minval = 2)
+
+// ── Function: extend active lines until crossed or too long ─────────────
+// @function Extends every line in `lineArray` until price crosses it or it exceeds `maxLength`.
+// @param lineArray (array<line>) Active lines to check.
+// @param maxLength (int) Maximum line length in bars.
+// @returns (void)
+checkLinesForBreaches(array<line> lineArray, int maxLength) =>
+    // If there are no lines, `from` is na and the loop doesn't run.
+    int fromValue = lineArray.size() > 0 ? lineArray.size() - 1 : na
+    // Loop in reverse so removing elements doesn't break iteration.
+    for i = fromValue to 0
+        line eachLine = lineArray.get(i)
+        float linePrice = eachLine.get_price(bar_index)
+        bool lineWasCrossed = math.sign(close[1] - linePrice) != math.sign(close - linePrice)
+        bool lineIsTooLong  = bar_index - eachLine.get_x1() > maxLength
+
+        // Extend the line to the current bar.
+        eachLine.set_x2(bar_index)
+
+        // Deactivate crossed or overly long lines.
+        if lineWasCrossed or lineIsTooLong
+            eachLine.set_extend(extend.none)
+            lineArray.remove(i) // Line stays on chart, but is no longer updated.
+
+// ── State: arrays of active lines ───────────────────────────────────────
+var array<line> hiPivotLines = array.new<line>()
+var array<line> loPivotLines = array.new<line>()
+
+// ── Pivot detection ─────────────────────────────────────────────────────
+float hiPivot = ta.pivothigh(pivotSizeInput, pivotSizeInput)
+float loPivot = ta.pivotlow(pivotSizeInput, pivotSizeInput)
+
+// Pivots are confirmed `pivotSizeInput` bars after they occur.
+x1 = bar_index - pivotSizeInput
+if not na(hiPivot)
+    hiPivotLines.push(line.new(x1, hiPivot, bar_index, hiPivot, extend = extend.right, color = hiPivotColorInput))
+if not na(loPivot)
+    loPivotLines.push(line.new(x1, loPivot, bar_index, loPivot, extend = extend.right, color = loPivotColorInput))
+
+// ── Update active lines ─────────────────────────────────────────────────
+checkLinesForBreaches(hiPivotLines, maxLineLengthInput)
+checkLinesForBreaches(loPivotLines, maxLineLengthInput)

@@ -1,0 +1,43 @@
+//@version=6
+strategy("MACD Crossover Strategy", overlay = true, default_qty_type = strategy.percent_of_equity, default_qty_value = 100)
+
+// ── Inputs ──────────────────────────────────────────────
+int fastInput   = input.int(12, "Fast length", minval = 1)
+int slowInput   = input.int(26, "Slow length", minval = 1)
+int signalInput = input.int(9,  "Signal length", minval = 1)
+
+bool useSLTP         = input.bool(true, "Use stop-loss / take-profit", group = "Exits")
+float stopPctInput   = input.float(2.0, "Stop loss %", minval = 0.1, step = 0.1, group = "Exits")
+float targetPctInput = input.float(4.0, "Take profit %", minval = 0.1, step = 0.1, group = "Exits")
+
+// ── MACD calculation ────────────────────────────────────
+[macdLine, signalLine, histLine] = ta.macd(close, fastInput, slowInput, signalInput)
+
+// ── Signals ─────────────────────────────────────────────
+bool longCondition  = ta.crossover(macdLine, signalLine)
+bool shortCondition = ta.crossunder(macdLine, signalLine)
+
+// ── Entries (a long entry reverses a short, and vice-versa) ──
+if longCondition
+    strategy.entry("Long", strategy.long, comment = "MACD Long")
+
+if shortCondition
+    strategy.entry("Short", strategy.short, comment = "MACD Short")
+
+// ── Exits: bracket orders based on the average entry price ──
+if useSLTP
+    if strategy.position_size > 0
+        float entryPrice = strategy.position_avg_price
+        strategy.exit("Exit Long", "Long",
+             stop  = entryPrice * (1 - stopPctInput / 100),
+             limit = entryPrice * (1 + targetPctInput / 100))
+    if strategy.position_size < 0
+        float entryPrice = strategy.position_avg_price
+        strategy.exit("Exit Short", "Short",
+             stop  = entryPrice * (1 + stopPctInput / 100),
+             limit = entryPrice * (1 - targetPctInput / 100))
+
+// ── Visuals ─────────────────────────────────────────────
+plotshape(longCondition,  "Buy signal",  shape.triangleup,   location.belowbar, color.lime,    size = size.small)
+plotshape(shortCondition, "Sell signal", shape.triangledown, location.abovebar, color.fuchsia, size = size.small)
+bgcolor(strategy.position_size > 0 ? color.new(color.lime, 92) : strategy.position_size < 0 ? color.new(color.fuchsia, 92) : na)

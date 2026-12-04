@@ -1,0 +1,6 @@
+//@version=6
+indicator("Lazy eval")
+arr = array.new_float()
+// array.get() is only evaluated when the array is non-empty
+if array.size(arr) > 0 and array.get(arr, 0) > 10
+    label.new(bar_index, high, "big")

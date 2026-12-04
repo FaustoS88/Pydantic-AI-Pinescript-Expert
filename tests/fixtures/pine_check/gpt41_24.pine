@@ -1,0 +1,18 @@
+//@version=6
+indicator("EMA 20 and EMA 50 Crossovers", overlay=true)
+
+// Calculate EMAs
+ema20 = ta.ema(close, 20)
+ema50 = ta.ema(close, 50)
+
+// Plot EMAs
+plot(ema20, color=color.blue, title="EMA 20", linewidth=2)
+plot(ema50, color=color.orange, title="EMA 50", linewidth=2)
+
+// Detect crossovers
+bullCross = ta.crossover(ema20, ema50)
+bearCross = ta.crossunder(ema20, ema50)
+
+// Plot shapes on crossovers
+plotshape(bullCross, title="Bullish Crossover", location=location.belowbar, color=color.green, style=shape.triangleup, size=size.small)
+plotshape(bearCross, title="Bearish Crossover", location=location.abovebar, color=color.red, style=shape.triangledown, size=size.small)

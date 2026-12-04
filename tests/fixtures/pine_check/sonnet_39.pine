@@ -1,0 +1,17 @@
+//@version=6
+strategy("Safe bar counting", overlay = true, max_bars_back = 500)
+
+int length = input.int(50, "Length", minval = 1, maxval = 500)
+
+bool enoughBars = bar_index >= length
+float sma = ta.sma(close, length)
+
+longCond  = enoughBars and ta.crossover(close, sma)
+shortCond = enoughBars and ta.crossunder(close, sma)
+
+if longCond
+    strategy.entry("Long", strategy.long)
+if shortCond
+    strategy.close("Long")
+
+plot(sma)
