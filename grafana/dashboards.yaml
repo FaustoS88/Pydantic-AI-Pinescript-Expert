@@ -1,0 +1,7 @@
+apiVersion: 1
+
+providers:
+  - name: PineScript Expert
+    type: file
+    options:
+      path: /otel-lgtm/grafana/conf/provisioning/dashboards/pinescript-expert
