@@ -88,7 +88,7 @@ class TestValidation:
     @pytest.fixture(autouse=True)
     def _agent(self, monkeypatch: pytest.MonkeyPatch) -> None:
         async def run_agent(question: str, *, on_status, **kwargs) -> SimpleNamespace:
-            on_status("Validation not OK, fixing the code...")
+            on_status("Basic check found errors, fixing the code...")
             return SimpleNamespace(output=self.ANSWER, all_messages=list)
 
         monkeypatch.setattr(agent, "run_agent", run_agent)
@@ -98,7 +98,8 @@ class TestValidation:
     ) -> None:
         await run.query("Plot the close", None)
         assert capsys.readouterr().out == (
-            f"Validation not OK, fixing the code...\n\nResponse:\n{self.ANSWER}\n\nValidation OK\n"
+            f"Basic check found errors, fixing the code...\n\nResponse:\n{self.ANSWER}\n\n"
+            "Basic check: no errors found\n"
         )
 
     async def test_interactive_prints_the_repair_line_and_the_result(
@@ -108,7 +109,8 @@ class TestValidation:
         monkeypatch.setattr("builtins.input", lambda prompt: next(questions))
         await run.interactive(None)
         assert capsys.readouterr().out.endswith(
-            f"Validation not OK, fixing the code...\n\n{self.ANSWER}\n\nValidation OK\n"
+            f"Basic check found errors, fixing the code...\n\n{self.ANSWER}\n\n"
+            "Basic check: no errors found\n"
         )
 
 

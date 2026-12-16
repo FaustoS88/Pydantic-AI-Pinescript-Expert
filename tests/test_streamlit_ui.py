@@ -75,10 +75,10 @@ def test_a_failed_search_shows_an_error(
 
 def test_shows_whether_the_script_passes(app: AppTest, monkeypatch: pytest.MonkeyPatch) -> None:
     script = '```pine\n//@version=6\nindicator("A")\n```'
-    captions = ["Retrieved 0 document references", "Validation OK"]
+    captions = ["Retrieved 0 document references", "Basic check: no errors found"]
 
     async def run_agent(question: str, *, message_history, on_status) -> MagicMock:
-        on_status("Validation not OK, fixing the code...")
+        on_status("Basic check found errors, fixing the code...")
         return MagicMock(output=script)
 
     monkeypatch.setattr(agent, "run_agent", run_agent)

@@ -40,7 +40,11 @@ def status_line(answer: str) -> str | None:
     errors = script_errors(answer)
     if errors is None:
         return None
-    return f"Validation still not OK: {'; '.join(errors)}" if errors else "Validation OK"
+    return (
+        f"Basic check still finds errors: {'; '.join(errors)}"
+        if errors
+        else "Basic check: no errors found"
+    )
 
 
 @dataclass
@@ -60,9 +64,9 @@ class Repair(AbstractCapability[Any]):
         if not errors:
             return result
 
-        logger.info("Validation not OK: %s", "; ".join(errors))
+        logger.info("Basic check found errors: %s", "; ".join(errors))
         if self.on_status:
-            self.on_status("Validation not OK, fixing the code...")
+            self.on_status("Basic check found errors, fixing the code...")
         feedback = RetryFeedbackPart(
             content="A check of the Pine script in your answer found these errors:\n"
             + "\n".join(errors)

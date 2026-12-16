@@ -82,8 +82,8 @@ class TestScriptErrors:
 
 class TestStatusLine:
     def test_says_whether_the_script_passes(self) -> None:
-        assert status_line(GOOD) == "Validation OK"
-        assert status_line(BAD) == f"Validation still not OK: {ERROR}"
+        assert status_line(GOOD) == "Basic check: no errors found"
+        assert status_line(BAD) == f"Basic check still finds errors: {ERROR}"
 
 
 # ---------------------------------------------------------------------------
@@ -136,7 +136,7 @@ class TestRepair:
 
         assert result.output == GOOD
         # from the caller's thread, the only one Streamlit can write to the page from
-        assert statuses == [("Validation not OK, fixing the code...", threading.get_ident())]
+        assert statuses == [("Basic check found errors, fixing the code...", threading.get_ident())]
         [first, second] = requests
         assert second[: len(first)] == first
         assert second[-2].parts[0].content == BAD
@@ -148,7 +148,7 @@ class TestRepair:
         model, requests = stub_model(BAD, STILL_BAD)
         result = await run(monkeypatch, model)
         assert (result.output, len(requests)) == (STILL_BAD, 2)
-        assert status_line(result.output) == f"Validation still not OK: {ERROR}"
+        assert status_line(result.output) == f"Basic check still finds errors: {ERROR}"
 
     @pytest.mark.parametrize(
         "repair",
