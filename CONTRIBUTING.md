@@ -31,6 +31,7 @@ pip install ".[dev,browser]" ruff==0.16.1
 
 ```bash
 ruff check .
+ruff format .
 pytest tests/
 ```
 
@@ -67,6 +68,6 @@ Open the pull request against `develop`: GitHub proposes `main`, so change the b
 A pull request is ready when:
 
 - it does one thing (two unrelated changes are two pull requests)
-- `ruff check .` and the tests pass
+- `ruff check .` and the tests pass, and `ruff format .` changes nothing
 - a change in behavior has a test that fails without it
 - the README, `docs/`, `tests/README.md` and `.env.example` match the code
