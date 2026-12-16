@@ -6,3 +6,5 @@ import dotenv
 
 dotenv.load_dotenv = lambda *args, **kwargs: False
 os.environ["OPENAI_API_KEY"] = "sk-dummy"
+# no test sends traces to an endpoint the shell sets
+os.environ.pop("OTEL_EXPORTER_OTLP_ENDPOINT", None)

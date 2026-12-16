@@ -33,7 +33,9 @@ dependencies = [
 
 [project.optional-dependencies]
 browser = ["crawl4ai>=0.4.247"]
-dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.4"]
+# the tests import OpenTelemetry, so dev pulls in the observability extra
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.4", "pydantic-ai-pinescript-expert[observability]"]
+observability = ["opentelemetry-sdk>=1.28", "opentelemetry-exporter-otlp-proto-http>=1.28"]
 
 [project.urls]
 Repository = "https://github.com/FaustoS88/Pydantic-AI-Pinescript-Expert"
