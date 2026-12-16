@@ -47,27 +47,44 @@ class Finding:
     code: str
 
 
-def _clean_line(line: str) -> str:
-    """Blank out comments and string literals, keeping every column in place."""
+def _clean(source: str) -> list[str]:
+    """Blank out comments and string literals, keeping every line and column in place."""
     out: list[str] = []
     quote = ""
     i = 0
-    while i < len(line):
-        char = line[i]
-        if quote:
-            if char == quote:
+    while i < len(source):
+        char = source[i]
+        if char == "\n":
+            # a one-line string ends with its line, a triple-quoted one goes on
+            if len(quote) == 1:
                 quote = ""
+            out.append(char)
+        elif quote:
+            if char == "\\" and source[i + 1 : i + 2] not in ("", "\n"):
+                out.append("  ")
+                i += 2
+                continue
+            if source.startswith(quote, i):
+                out.append(" " * len(quote))
+                i += len(quote)
+                quote = ""
+                continue
             out.append(" ")
         elif char in "\"'":
-            quote = char
-            out.append(" ")
-        elif char == "/" and i + 1 < len(line) and line[i + 1] == "/":
-            out.append(" " * (len(line) - i))
-            break
+            quote = char * 3 if source.startswith(char * 3, i) else char
+            out.append(" " * len(quote))
+            i += len(quote)
+            continue
+        elif source.startswith("//", i):
+            end = source.find("\n", i)
+            end = len(source) if end == -1 else end
+            out.append(" " * (end - i))
+            i = end
+            continue
         else:
             out.append(char)
         i += 1
-    return "".join(out)
+    return "".join(out).splitlines()
 
 
 def _calls(line: str):
@@ -155,7 +172,7 @@ def _unbalanced(lines: list[str]) -> Finding | None:
 def check(source: str) -> list[Finding]:
     """The errors the offline rules find in a whole script, by line and column."""
     errors: list[Finding] = []
-    lines = [_clean_line(line) for line in source.splitlines()]
+    lines = _clean(source)
 
     # constants and imports may come before the declaration, so any line can hold it
     declarations = [
@@ -198,8 +215,10 @@ def check(source: str) -> list[Finding]:
                         )
                     )
 
+    depth = 0
     for number, line in enumerate(lines, start=1):
-        if match := LOCAL_OUTPUT.match(line):
+        # a line inside open brackets goes on with the statement above, not in a local block
+        if depth == 0 and (match := LOCAL_OUTPUT.match(line)):
             errors.append(
                 Finding(
                     f"'{match.group(1)}' cannot be used inside a local block; "
@@ -209,6 +228,8 @@ def check(source: str) -> list[Finding]:
                     "PL007",
                 )
             )
+        opened = sum(map(line.count, BRACKETS)) - sum(map(line.count, BRACKETS.values()))
+        depth = max(0, depth + opened)
 
     aliases = _imported(source)
     for number, line in enumerate(lines, start=1):

@@ -61,6 +61,14 @@ class TestBlocks:
     def test_string_literals_are_ignored(self) -> None:
         assert check('//@version=6\nindicator("plot( strategy.entry(")\nplot(close)\n') == []
 
+    def test_an_escaped_quote_does_not_end_the_string(self) -> None:
+        assert check('//@version=6\nindicator("A \\" (")\nplot(close)\n') == []
+
+    def test_a_triple_quoted_string_spans_its_lines(self) -> None:
+        source = '//@version=6\nindicator("i")\nstring s = """\n(\n"""\nplot(close)\n'
+        assert check(source) == []
+        assert codes(source + "plot(close\n") == ["PL005"]
+
     def test_plot_is_allowed_in_a_library(self) -> None:
         source = '//@version=6\nlibrary("l")\nexport f(float x) => x * 2\nplot(close)\n'
         assert check(source) == []
@@ -71,6 +79,13 @@ class TestBlocks:
 
     def test_an_output_call_at_global_scope_is_fine(self) -> None:
         assert check('//@version=6\nindicator("i")\nplotshape(true)\n') == []
+
+    def test_output_calls_wrapped_inside_brackets_are_not_in_a_local_block(self) -> None:
+        source = (
+            '//@version=6\nindicator("i")\n'
+            "fill(\n    plot(high),\n    plot(low),\n    color=color.new(color.blue, 90)\n)\n"
+        )
+        assert check(source) == []
 
     def test_a_wrapped_call_is_not_a_local_block(self) -> None:
         assert check('//@version=6\nindicator("i")\nplot(close,\n     color=color.red)\n') == []
