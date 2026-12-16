@@ -1,0 +1,236 @@
+"""Offline rules for a whole Pine Script v6 script: a first filter, not a compiler.
+
+They catch a missing or repeated declaration, strategy calls outside a strategy,
+output calls inside a local block, unbalanced brackets, and argument names that
+the function does not take, read from pine_signatures.json. Nothing goes on the
+network.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+# function -> the names of its arguments, from the Pine Script v6 Reference Manual
+SIGNATURES: dict[str, frozenset[str]] = {
+    name: frozenset(params)
+    for name, params in json.loads(
+        Path(__file__).with_name("pine_signatures.json").read_text(encoding="utf-8")
+    ).items()
+}
+
+DECLARATION = re.compile(r"^[ \t]*(indicator|strategy|library)[ \t]*\(")
+STRATEGY_CALL = re.compile(r"\bstrategy[ \t]*\.[ \t]*\w+[ \t]*\(")
+LOCAL_OUTPUT = re.compile(
+    r"^[ \t]+(plot|plotshape|plotchar|plotcandle|plotbar|plotarrow"
+    r"|hline|fill|bgcolor|barcolor)[ \t]*\("
+)
+CALL_START = re.compile(r"\b([a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)*)(?:[ \t]*<([^<>()]*)>)?[ \t]*\(")
+KEYWORD_ARG = re.compile(r"\b([a-zA-Z_]\w*)[ \t]*=(?![=>])")
+GENERIC = re.compile(r"^(?P<base>[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)<(?P<args>[^<>]*)>$")
+IMPORT = re.compile(
+    r"^[ \t]*import[ \t]+[^\s/]+/([A-Za-z_]\w*)/\d+[ \t]*(?:as[ \t]+([A-Za-z_]\w*))?",
+    re.MULTILINE,
+)
+BRACKETS = {"(": ")", "[": "]", "{": "}"}
+
+
+@dataclass(frozen=True)
+class Finding:
+    """One error in a script, with its rule code."""
+
+    message: str
+    line: int
+    column: int
+    code: str
+
+
+def _clean_line(line: str) -> str:
+    """Blank out comments and string literals, keeping every column in place."""
+    out: list[str] = []
+    quote = ""
+    i = 0
+    while i < len(line):
+        char = line[i]
+        if quote:
+            if char == quote:
+                quote = ""
+            out.append(" ")
+        elif char in "\"'":
+            quote = char
+            out.append(" ")
+        elif char == "/" and i + 1 < len(line) and line[i + 1] == "/":
+            out.append(" " * (len(line) - i))
+            break
+        else:
+            out.append(char)
+        i += 1
+    return "".join(out)
+
+
+def _calls(line: str):
+    """Yield (name, arguments, first argument offset) for each call."""
+    for match in CALL_START.finditer(line):
+        depth = 1
+        index = match.end()
+        while index < len(line) and depth:
+            if line[index] == "(":
+                depth += 1
+            elif line[index] == ")":
+                depth -= 1
+            index += 1
+        if depth:
+            continue
+        base, generic = match.group(1), match.group(2)
+        name = f"{base}<{generic}>" if generic is not None else base
+        yield name, line[match.end() : index - 1], match.end()
+
+
+def _keyword_arguments(arguments: str, start: int):
+    """Yield (name, column) for the keyword arguments at the top level of a call."""
+    depth = 0
+    index = 0
+    while index < len(arguments):
+        char = arguments[index]
+        if char in "([{":
+            depth += 1
+        elif char in ")]}":
+            depth = max(0, depth - 1)
+        elif depth == 0:
+            match = KEYWORD_ARG.match(arguments, index)
+            if match:
+                yield match.group(1), start + index + 1
+                index = match.end()
+                continue
+        index += 1
+
+
+def _imported(source: str) -> set[str]:
+    """The namespaces the script binds with its import statements."""
+    return {alias or library for library, alias in IMPORT.findall(source)}
+
+
+def _signature(name: str) -> frozenset[str] | None:
+    """The argument names of a call, reading a generic entry by its key."""
+    entry = SIGNATURES.get(name)
+    if entry is not None or "<" not in name:
+        return entry
+    match = GENERIC.match(name)
+    if match is None:
+        return None
+    count = match.group("args").count(",") + 1
+    return SIGNATURES.get(f"{match.group('base')}<{','.join(['type'] * count)}>")
+
+
+def _unbalanced(lines: list[str]) -> Finding | None:
+    stack: list[tuple[str, int, int]] = []
+    for number, line in enumerate(lines, start=1):
+        for column, char in enumerate(line, start=1):
+            if char in BRACKETS:
+                stack.append((char, number, column))
+            elif char in BRACKETS.values():
+                if not stack:
+                    return Finding(f"unexpected closing '{char}'", number, column, "PL005")
+                opened, open_line, open_column = stack.pop()
+                if BRACKETS[opened] != char:
+                    return Finding(
+                        f"'{opened}' opened at {open_line}:{open_column} is closed by '{char}'",
+                        number,
+                        column,
+                        "PL005",
+                    )
+    if stack:
+        opened, open_line, open_column = stack[-1]
+        return Finding(
+            f"'{opened}' at {open_line}:{open_column} is never closed",
+            open_line,
+            open_column,
+            "PL005",
+        )
+    return None
+
+
+def check(source: str) -> list[Finding]:
+    """The errors the offline rules find in a whole script, by line and column."""
+    errors: list[Finding] = []
+    lines = [_clean_line(line) for line in source.splitlines()]
+
+    # constants and imports may come before the declaration, so any line can hold it
+    declarations = [
+        (number, match.group(1))
+        for number, line in enumerate(lines, start=1)
+        if (match := DECLARATION.match(line))
+    ]
+    if not declarations:
+        first = next((number for number, line in enumerate(lines, start=1) if line.strip()), 1)
+        errors.append(
+            Finding(
+                "no declaration statement: a script needs indicator(), strategy() or library()",
+                first,
+                1,
+                "PL001",
+            )
+        )
+    else:
+        if len(declarations) > 1:
+            extra = ", ".join(f"{name}() at line {number}" for number, name in declarations[1:])
+            errors.append(
+                Finding(
+                    f"only one declaration statement is allowed, found {extra}",
+                    declarations[1][0],
+                    1,
+                    "PL002",
+                )
+            )
+        kind = declarations[0][1]
+        if kind != "strategy":
+            for number, line in enumerate(lines, start=1):
+                if match := STRATEGY_CALL.search(line):
+                    errors.append(
+                        Finding(
+                            "strategy calls need a strategy() declaration, "
+                            f"this script declares {kind}()",
+                            number,
+                            match.start() + 1,
+                            "PL004",
+                        )
+                    )
+
+    for number, line in enumerate(lines, start=1):
+        if match := LOCAL_OUTPUT.match(line):
+            errors.append(
+                Finding(
+                    f"'{match.group(1)}' cannot be used inside a local block; "
+                    "Pine only accepts output calls at the global scope",
+                    number,
+                    len(line) - len(line.lstrip()) + 1,
+                    "PL007",
+                )
+            )
+
+    aliases = _imported(source)
+    for number, line in enumerate(lines, start=1):
+        for function, arguments, arguments_at in _calls(line):
+            # a call on an imported library is not in the table, even under a built-in name
+            if "." in function and function.split(".", 1)[0] in aliases:
+                continue
+            accepted = _signature(function)
+            if accepted is None:
+                continue
+            for name, column in _keyword_arguments(arguments, arguments_at):
+                if name in accepted:
+                    continue
+                message = (
+                    f'"{function}" has no argument named "{name}"'
+                    if accepted
+                    else f'"{function}" takes no keyword argument'
+                )
+                errors.append(Finding(message, number, column, "PL009"))
+
+    if bracket := _unbalanced(lines):
+        errors.append(bracket)
+
+    errors.sort(key=lambda finding: (finding.line, finding.column))
+    return errors
