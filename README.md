@@ -1,9 +1,23 @@
-# PineScript Expert
+<h1 align="center">Pine Script Expert</h1>
 
-[![GitHub Stars](https://img.shields.io/github/stars/FaustoS88/Pydantic-AI-Pinescript-Expert?style=social)](https://github.com/FaustoS88/Pydantic-AI-Pinescript-Expert)
-[![GitHub Forks](https://img.shields.io/github/forks/FaustoS88/Pydantic-AI-Pinescript-Expert?style=social)](https://github.com/FaustoS88/Pydantic-AI-Pinescript-Expert/network/members)
-[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+<p align="center">
+  <em>Answers and Pine Script v6 code grounded in the official documentation.</em>
+</p>
+
+<p align="center">
+  <a href="https://github.com/FaustoS88/Pydantic-AI-Pinescript-Expert/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/FaustoS88/Pydantic-AI-Pinescript-Expert/ci.yml?branch=main&style=flat-square&label=CI" alt="CI"></a>
+  <a href="https://github.com/FaustoS88/Pydantic-AI-Pinescript-Expert/actions/workflows/github-code-scanning/codeql?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/FaustoS88/Pydantic-AI-Pinescript-Expert/github-code-scanning%2Fcodeql?branch=main&style=flat-square&label=CodeQL" alt="CodeQL"></a>
+  <a href="https://github.com/FaustoS88/Pydantic-AI-Pinescript-Expert/releases"><img src="https://img.shields.io/github/v/release/FaustoS88/Pydantic-AI-Pinescript-Expert?style=flat-square" alt="Release"></a>
+  <a href="pyproject.toml"><img src="https://img.shields.io/badge/python-3.11%2B-blue?style=flat-square" alt="Python 3.11+"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/FaustoS88/Pydantic-AI-Pinescript-Expert?style=flat-square" alt="MIT license"></a>
+  <a href="https://ai.pydantic.dev/"><img src="https://img.shields.io/badge/built%20with-Pydantic%20AI-e92063?style=flat-square" alt="Built with Pydantic AI"></a>
+  <a href="https://www.tradingview.com/pine-script-docs/"><img src="https://img.shields.io/badge/Pine%20Script-v6-2962ff?style=flat-square" alt="Pine Script v6"></a>
+  <a href="#star-history"><img src="https://img.shields.io/github/stars/FaustoS88/Pydantic-AI-Pinescript-Expert?style=flat-square" alt="GitHub stars"></a>
+</p>
+
+<p align="center">
+  <a href="#quick-start">Quick Start</a> · <a href="#evaluation">Evaluation</a> · <a href="#usage">Usage</a> · <a href="#retrieval-pipeline">Retrieval</a> · <a href="#tracing-in-grafana">Tracing in Grafana</a> · <a href="#troubleshooting">Troubleshooting</a>
+</p>
 
 A [Pydantic AI](https://ai.pydantic.dev/) agent that answers questions about Pine Script v6, TradingView's language for indicators and strategies, and writes Pine Script code. It looks up the official documentation, indexed in PostgreSQL with pgvector, through a retrieval tool (RAG).
 
