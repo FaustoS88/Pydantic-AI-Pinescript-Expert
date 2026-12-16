@@ -15,7 +15,6 @@ from pydantic_ai.models.test import TestModel
 
 import agent
 import run
-import validation
 
 RUN_PY = Path(__file__).resolve().parent.parent / "run.py"
 
@@ -93,17 +92,16 @@ class TestValidation:
             return SimpleNamespace(output=self.ANSWER, all_messages=list)
 
         monkeypatch.setattr(agent, "run_agent", run_agent)
-        monkeypatch.setattr(
-            validation, "check_source", lambda source, offline: SimpleNamespace(errors=[])
-        )
 
-    async def test_query_prints_it(self, capsys: pytest.CaptureFixture[str]) -> None:
+    async def test_query_prints_the_repair_line_and_the_result(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
         await run.query("Plot the close", None)
         assert capsys.readouterr().out == (
             f"Validation not OK, fixing the code...\n\nResponse:\n{self.ANSWER}\n\nValidation OK\n"
         )
 
-    async def test_interactive_prints_it(
+    async def test_interactive_prints_the_repair_line_and_the_result(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
         questions = iter(["Plot the close", "exit"])

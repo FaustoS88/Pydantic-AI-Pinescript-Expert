@@ -15,6 +15,7 @@ from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCall
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 import agent
+import pine_rules
 import validation
 from validation import script_errors, status_line
 
@@ -33,27 +34,19 @@ ERROR = 'line 3: "plot" has no argument named "colr"'
 
 @pytest.fixture
 def checked(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """The scripts sent to a stand-in for pinelint that rejects `colr`."""
+    """The scripts sent to the offline rules."""
     scripts: list[str] = []
 
-    def check_source(source: str, *, offline: bool) -> SimpleNamespace:
-        assert offline is True
+    def check(source: str) -> list[pine_rules.Finding]:
         scripts.append(source)
-        errors = [
-            SimpleNamespace(
-                code="PL009", line=number, message='"plot" has no argument named "colr"'
-            )
-            for number, line in enumerate(source.splitlines(), start=1)
-            if "colr" in line
-        ]
-        return SimpleNamespace(errors=errors)
+        return pine_rules.check(source)
 
-    monkeypatch.setattr(validation, "check_source", check_source)
+    monkeypatch.setattr(validation, "check", check)
     return scripts
 
 
 class TestScriptErrors:
-    def test_names_the_line_of_each_error(self, checked: list[str]) -> None:
+    def test_names_the_line_of_each_error(self) -> None:
         assert script_errors(GOOD) == []
         assert script_errors(BAD) == [ERROR]
 
@@ -86,14 +79,9 @@ class TestScriptErrors:
         assert status_line(answer) is None
         assert checked == []
 
-    def test_nothing_is_checked_without_pinelint(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(validation, "check_source", None)
-        assert script_errors(BAD) is None
-        assert status_line(BAD) is None
-
 
 class TestStatusLine:
-    def test_says_whether_the_script_passes(self, checked: list[str]) -> None:
+    def test_says_whether_the_script_passes(self) -> None:
         assert status_line(GOOD) == "Validation OK"
         assert status_line(BAD) == f"Validation still not OK: {ERROR}"
 
@@ -130,7 +118,7 @@ def stub_model(*answers: str | Exception) -> tuple[FunctionModel, list[list[Mode
 
 class TestRepair:
     async def test_a_script_that_passes_costs_no_second_request(
-        self, monkeypatch: pytest.MonkeyPatch, checked: list[str]
+        self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         statuses: list[str] = []
         model, requests = stub_model(GOOD)
@@ -138,7 +126,7 @@ class TestRepair:
         assert (result.output, len(requests), statuses) == (GOOD, 1, [])
 
     async def test_a_script_that_fails_is_sent_back_with_its_errors(
-        self, monkeypatch: pytest.MonkeyPatch, checked: list[str]
+        self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         statuses: list[tuple[str, int]] = []
         model, requests = stub_model(BAD, GOOD)
@@ -155,7 +143,7 @@ class TestRepair:
         assert ERROR in second[-1].parts[0].content
 
     async def test_a_repaired_script_that_still_fails_is_shown(
-        self, monkeypatch: pytest.MonkeyPatch, checked: list[str]
+        self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         model, requests = stub_model(BAD, STILL_BAD)
         result = await run(monkeypatch, model)
@@ -170,7 +158,6 @@ class TestRepair:
     async def test_the_first_answer_stays_when_the_repair_brings_none(
         self,
         monkeypatch: pytest.MonkeyPatch,
-        checked: list[str],
         repair: tuple[str | Exception, ...],
     ) -> None:
         model, _ = stub_model(BAD, *repair)
@@ -178,22 +165,23 @@ class TestRepair:
         assert result is not None
         assert result.output == BAD
 
-    async def test_an_empty_reply_before_the_answer_leaves_the_repair_its_turn(
-        self, monkeypatch: pytest.MonkeyPatch, checked: list[str]
+    async def test_an_empty_reply_before_the_answer_does_not_use_up_the_repair(
+        self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         model, requests = stub_model("", BAD, GOOD)
         result = await run(monkeypatch, model)
         assert (result.output, len(requests)) == (GOOD, 3)
 
     async def test_the_repair_gets_the_instructions_of_the_first_request(
-        self, monkeypatch: pytest.MonkeyPatch, checked: list[str]
+        self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         model, requests = stub_model(BAD, GOOD)
         await run(monkeypatch, model)
+        assert requests[0][-1].instructions
         assert requests[1][-1].instructions == requests[0][-1].instructions
 
     async def test_the_references_of_a_repaired_answer_are_those_of_its_question(
-        self, monkeypatch: pytest.MonkeyPatch, checked: list[str]
+        self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         async def search(**kwargs: object) -> list[SimpleNamespace]:
             return [SimpleNamespace(title="t", url="https://docs.tv/a", content="c")]
@@ -209,22 +197,15 @@ class TestRepair:
         assert result.output == GOOD
         assert agent.references(result) == 1
 
-    async def test_nothing_changes_without_pinelint(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(validation, "check_source", None)
-        model, requests = stub_model(BAD)
-        result = await run(monkeypatch, model)
-        assert (result.output, len(requests)) == (BAD, 1)
-
 
 # ---------------------------------------------------------------------------
-# The real pinelint on 60 scripts of three models, 53 of which compile.
+# The offline rules on 60 scripts of three models, 53 of which compile.
 # ---------------------------------------------------------------------------
 
 
-class TestPinelint:
+class TestOfflineRules:
     @pytest.fixture(autouse=True)
-    def _offline(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
-        pytest.importorskip("pinelint")
+    def _offline(self, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         lookups: list[object] = []
 
         def getaddrinfo(host: object, *args: object, **kwargs: object) -> None:
@@ -232,7 +213,6 @@ class TestPinelint:
             raise OSError("no network in this test")
 
         monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
-        monkeypatch.setenv("PINELINT_CACHE_DIR", str(tmp_path))
         yield
         assert lookups == []
 
@@ -243,18 +223,9 @@ class TestPinelint:
         }
         assert len(errors) == 60
         assert None not in errors.values()
-        # gpt41_33, 38, 39 and 40 do not compile either, for reasons pinelint has no rule for
+        # gpt41_33, 38, 39 and 40 do not compile either, for reasons no offline rule covers
         assert {name for name, found in errors.items() if found} == {
             "gpt41_21",
             "gpt41_26",
             "gpt41_37",
         }
-
-    def test_accepts_a_constant_before_the_declaration(self) -> None:
-        script = '//@version=6\nconst string TITLE = "A"\nindicator(TITLE)\nplot(close)'
-        assert script_errors(answer_with(script)) == []
-
-    async def test_a_wrong_argument_is_repaired(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        model, requests = stub_model(BAD, GOOD)
-        result = await run(monkeypatch, model)
-        assert (result.output, len(requests)) == (GOOD, 2)

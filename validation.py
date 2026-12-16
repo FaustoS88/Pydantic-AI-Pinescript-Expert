@@ -1,4 +1,4 @@
-"""Offline check of the Pine scripts in an answer, and their repair, when pinelint is installed."""
+"""Offline check of the Pine scripts in an answer, and their repair."""
 
 from __future__ import annotations
 
@@ -13,35 +13,26 @@ from pydantic_ai import AgentRunResult, RunContext
 from pydantic_ai.capabilities import AbstractCapability, WrapRunHandler
 from pydantic_ai.messages import ModelRequest, RetryFeedbackPart, RetryInfo
 
-try:
-    from pinelint import check_source
-except ImportError:
-    check_source = None
+from pine_rules import check
 
 logger = logging.getLogger(__name__)
 
 CODE_BLOCK = re.compile(r"```[^\n]*\n(.*?)```", re.S)
-# a whole v6 script has both; a block without them is a snippet
+# a whole v6 script has both; a block missing either is a snippet
 VERSION = re.compile(r"^\s*//\s*@version\s*=\s*6\b", re.M)
 DECLARATION = re.compile(r"^\s*(indicator|strategy|library)\s*\(", re.M)
 
 
 def script_errors(answer: str) -> list[str] | None:
-    """The errors in the answer's scripts, or None when there is nothing to check or no pinelint."""
+    """The errors in the answer's scripts, or None when it has no whole v6 script."""
     scripts = [
         textwrap.dedent(block)
         for block in CODE_BLOCK.findall(answer)
         if VERSION.search(block) and DECLARATION.search(block)
     ]
-    if check_source is None or not scripts:
+    if not scripts:
         return None
-    return [
-        f"line {error.line}: {error.message}"
-        for script in scripts
-        for error in check_source(script, offline=True).errors
-        # PL001 is left out: it also rejects a constant before the declaration, and that compiles
-        if error.code != "PL001"
-    ]
+    return [f"line {error.line}: {error.message}" for script in scripts for error in check(script)]
 
 
 def status_line(answer: str) -> str | None:

@@ -5,7 +5,6 @@ from __future__ import annotations
 import shutil
 from contextlib import asynccontextmanager
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import ANY, AsyncMock, MagicMock
 
 import pytest
@@ -15,7 +14,6 @@ from streamlit.testing.v1 import AppTest
 
 import agent
 import db
-import validation
 
 
 @asynccontextmanager
@@ -84,9 +82,6 @@ def test_shows_whether_the_script_passes(app: AppTest, monkeypatch: pytest.Monke
         return MagicMock(output=script)
 
     monkeypatch.setattr(agent, "run_agent", run_agent)
-    monkeypatch.setattr(
-        validation, "check_source", lambda source, offline: SimpleNamespace(errors=[])
-    )
 
     app.run().chat_input[0].set_value("Plot the close").run()
     assert not app.exception
