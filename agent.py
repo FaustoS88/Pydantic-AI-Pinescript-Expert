@@ -167,7 +167,7 @@ async def run_agent(
 
     Args:
         question: The user's Pine Script question.
-        preset: Optional model preset name ('sol', 'opus', 'flash')
+        preset: Optional model preset name ('astra', 'opus', 'flash')
                 or a raw OpenRouter model ID.
         message_history: Optional list[ModelMessage] from a previous run
                          (via result.all_messages()) for multi-turn context.
