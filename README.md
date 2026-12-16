@@ -20,6 +20,7 @@ A [Pydantic AI](https://ai.pydantic.dev/) agent that answers questions about Pin
 - Three interfaces: a Streamlit web UI that keeps the chat history between sessions, an interactive shell, and single queries from the command line
 - OpenAI by default, or any OpenRouter model, with presets for common choices
 - Answers evaluated on recent Pine Script features, with and without the documents, and with RAGAS (results below)
+- Optional OpenTelemetry traces of every answer, with a Grafana dashboard of time, tokens and cost
 
 ## Evaluation
 
@@ -179,6 +180,7 @@ python crawler.py --contextual --clear
 - **`config.py`**: the settings, read from the environment and `.env`, and the model presets
 - **`run.py`**: the `query`, `interactive` and `check` commands
 - **`streamlit_ui.py`**: the web UI
+- **`observability.py`** and **`grafana/`**: the traces and metrics, and the Grafana stack that shows them
 - **`tests/`**: the offline tests and the two evaluations, described in [`tests/README.md`](tests/README.md)
 
 ## Advanced Configuration
@@ -212,6 +214,22 @@ All presets route through [OpenRouter](https://openrouter.ai/) — add your API 
 ### Settings
 
 Every variable, with its default and what it does, is in [`.env.example`](.env.example). Only `OPENAI_API_KEY` is required.
+
+### Tracing in Grafana
+
+The Expert can send a trace of every answer to Grafana: the agent run, each model request with its tokens and cost, and each `retrieve` call, with the time each step took. Tracing stays off until `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
+
+```bash
+pip install ".[observability]"
+docker compose -f grafana/compose.yaml up -d
+OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 python run.py query "How do I plot a moving average?"
+```
+
+The compose file starts [`grafana/otel-lgtm`](https://github.com/grafana/docker-otel-lgtm), a development image with the OpenTelemetry Collector, Tempo, Prometheus and Grafana. Grafana opens at http://localhost:3000 on the PineScript Expert dashboard. Tempo computes the dashboard's panels from the traces: the duration of each step, the input and output tokens and the estimated cost. A table lists the answers and opens the trace of each one. Prometheus also receives the token and cost metrics, as the histograms `gen_ai_client_token_usage` and `operation_cost`.
+
+<img src="assets/grafana-dashboard.png" alt="Grafana dashboard of the Expert: duration per step, input and output tokens, estimated cost and the list of answers" width="800">
+
+The traces hold the questions, the answers and the retrieved documentation, and go only to the OTLP endpoints set in the environment. The cost comes from the prices Pydantic AI knows: for a model without one, that panel stays empty. Pydantic AI does not trace the embedding of each search, so its time falls inside the `retrieve` step and its tokens and cost are not counted. The data lives in the container and goes away with `docker compose -f grafana/compose.yaml down`.
 
 ## Troubleshooting
 

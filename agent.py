@@ -23,9 +23,13 @@ from config import (
     configured_key,
 )
 from db import database_connect
+from observability import setup_observability
 from rag_utils import hybrid_retrieve
 
 logger = logging.getLogger(__name__)
+
+# run.py and the Streamlit app both import this module, after config has read .env
+setup_observability()
 
 
 @dataclass
