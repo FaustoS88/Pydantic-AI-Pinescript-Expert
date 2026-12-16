@@ -29,7 +29,8 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             # HEAD is the merge commit of the pull request, and HEAD^1 the tip of the base branch
             files=$(git diff --no-renames --name-only HEAD^1 HEAD)
-            grep -qvE '\.md$|^assets/' <<< "$files" || code=false
+            # README.md is the package description in pyproject.toml, so it counts as code
+            grep -qvE '\.md$|^assets/' <<< "$files" || grep -qx README.md <<< "$files" || code=false
           fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
 
