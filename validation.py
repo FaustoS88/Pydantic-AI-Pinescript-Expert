@@ -52,7 +52,7 @@ def status_line(answer: str) -> str | None:
 class Repair(AbstractCapability[Any]):
     """Ask the model once to correct an answer whose scripts have errors.
 
-    When that run fails or brings no answer, the first answer stays.
+    When that run fails or brings no whole script, the first answer stays.
     """
 
     on_status: Callable[[str], None] | None = None
@@ -77,7 +77,7 @@ class Repair(AbstractCapability[Any]):
         )
         try:
             # a run without this capability, so a repair does not start another one
-            return await ctx.agent.run(
+            repaired = await ctx.agent.run(
                 deps=ctx.deps,
                 model=ctx.model,
                 message_history=[*result.all_messages(), ModelRequest(parts=[feedback])],
@@ -85,3 +85,7 @@ class Repair(AbstractCapability[Any]):
         except Exception as e:
             logger.error("The repair failed, the first answer stays: %s", e)
             return result
+        if script_errors(repaired.output) is None:
+            logger.warning("The repair has no whole script, the first answer stays")
+            return result
+        return repaired

@@ -156,10 +156,10 @@ class TestRepair:
 
     @pytest.mark.parametrize(
         "repair",
-        [(ModelHTTPError(500, "stub", "down"),), ("", "")],
-        ids=["error", "empty"],
+        [(ModelHTTPError(500, "stub", "down"),), ("", ""), ("   ",), ("Use color= instead.",)],
+        ids=["error", "empty", "blank", "no script"],
     )
-    async def test_the_first_answer_stays_when_the_repair_brings_none(
+    async def test_the_first_answer_stays_when_the_repair_brings_no_script(
         self,
         monkeypatch: pytest.MonkeyPatch,
         repair: tuple[str | Exception, ...],
