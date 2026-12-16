@@ -61,6 +61,10 @@ class TestScriptErrors:
         )
         assert checked == ['//@version=6\nindicator("A")\n']
 
+    def test_backticks_inside_a_string_stay_in_the_script(self) -> None:
+        script = '//@version=6\nindicator("A")\nplot(close, title="```")'
+        assert script_errors(answer_with(script)) == []
+
     @pytest.mark.parametrize(
         "answer",
         [

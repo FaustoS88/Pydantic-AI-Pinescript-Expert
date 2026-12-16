@@ -17,7 +17,8 @@ from pine_rules import check
 
 logger = logging.getLogger(__name__)
 
-CODE_BLOCK = re.compile(r"```[^\n]*\n(.*?)```", re.S)
+# a fence only opens or closes at the start of its own line, so backticks in a Pine string stay code
+CODE_BLOCK = re.compile(r"^[ \t]*```[^\n]*\n(.*?)^[ \t]*`{3,}[ \t\r]*$", re.S | re.M)
 # a whole v6 script has both; a block missing either is a snippet
 VERSION = re.compile(r"^\s*//\s*@version\s*=\s*6\b", re.M)
 DECLARATION = re.compile(r"^\s*(indicator|strategy|library)\s*\(", re.M)
