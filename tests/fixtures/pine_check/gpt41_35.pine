@@ -1,0 +1,8 @@
+//@version=6
+indicator("Boolean explicit example")
+
+var int myInt = 1
+// In v5, this might have been implicitly cast to bool
+bool isPositive = (myInt > 0)
+
+plotshape(isPositive, title="Positive", location=location.top, color=color.green)

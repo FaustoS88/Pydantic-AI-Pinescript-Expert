@@ -1,0 +1,24 @@
+//@version=6
+indicator("Volume Weighted Moving Average (VWMA)", overlay=true)
+
+// Input for VWMA length
+length = input.int(20, minval=1, title="VWMA Length")
+
+// Calculate VWMA
+var float sumPV = 0.0
+var float sumV = 0.0
+
+// Reset sums each bar
+sumPV := 0.0
+sumV := 0.0
+
+// Loop over the length to sum price * volume and volume
+for i = 0 to length - 1
+    sumPV += close[i] * volume[i]
+    sumV += volume[i]
+
+// Compute VWMA
+vwma = sumV != 0 ? sumPV / sumV : na
+
+// Plot VWMA
+plot(vwma, color=color.blue, title="VWMA", linewidth=2)

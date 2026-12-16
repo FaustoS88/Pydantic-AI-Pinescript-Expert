@@ -1,0 +1,34 @@
+//@version=6
+strategy(
+     "Limit and market order example",
+     overlay = true,
+     pyramiding = 0,
+     slippage = 2,
+     backtest_fill_limits_assumption = 1
+)
+
+int   emaLength  = input.int(20, "EMA length", minval = 1)
+int   offsetTicks = input.int(5, "Limit offset (ticks)", minval = 1)
+bool  useLimit   = input.bool(true, "Use limit entry")
+
+float ema = ta.ema(close, emaLength)
+bool  longSetup = close > ema
+bool  exitSetup = close < ema
+
+plot(ema, "EMA", color.orange)
+
+// Place or update an entry while the setup remains valid and the strategy is flat.
+if strategy.position_size == 0 and longSetup
+    if useLimit
+        float limitPrice = close - offsetTicks * syminfo.mintick
+        strategy.entry("Long", strategy.long, limit = limitPrice)
+    else
+        // No `limit` argument: this is a market entry.
+        strategy.entry("Long", strategy.long)
+else if strategy.position_size == 0
+    // Remove an unfilled entry if the setup is no longer valid.
+    strategy.cancel("Long")
+
+// Close an open long position with a market order.
+if strategy.position_size > 0 and exitSetup
+    strategy.close("Long")

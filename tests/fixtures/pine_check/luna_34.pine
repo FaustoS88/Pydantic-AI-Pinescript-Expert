@@ -1,0 +1,18 @@
+//@version=6
+indicator("Combined RSI and EMA Alert", overlay = true)
+
+detectLongs  = input.bool(true, "Detect Longs")
+detectShorts = input.bool(true, "Detect Shorts")
+
+rsi = ta.rsi(close, 20)
+ema = ta.ema(close, 50)
+
+// Example compound conditions: RSI crosses 50 while price is on the matching side of the EMA.
+longSignal  = detectLongs  and ta.crossover(rsi, 50) and close > ema
+shortSignal = detectShorts and ta.crossunder(rsi, 50) and close < ema
+
+plot(ema, "EMA")
+plotchar(longSignal, "Long", "▲", location.belowbar, color.lime)
+plotchar(shortSignal, "Short", "▼", location.abovebar, color.red)
+
+alertcondition(longSignal or shortSignal, "Combined alert", "A long or short condition occurred")

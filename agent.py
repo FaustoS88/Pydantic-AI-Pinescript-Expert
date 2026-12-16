@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import asyncpg
 from openai import AsyncOpenAI
 from pydantic_ai import Agent, AgentRunResult, RunContext
 from pydantic_ai.capabilities import Capability, Thinking
-from pydantic_ai.messages import ToolReturn, ToolReturnPart
+from pydantic_ai.messages import ToolReturn, ToolReturnPart, UserPromptPart
 from pydantic_ai.models.openrouter import OpenRouterModel
 from pydantic_ai.providers.openrouter import OpenRouterProvider
 
@@ -25,6 +26,7 @@ from config import (
 from db import database_connect
 from observability import setup_observability
 from rag_utils import hybrid_retrieve
+from validation import Repair
 
 logger = logging.getLogger(__name__)
 
@@ -116,11 +118,21 @@ async def retrieve(ctx: RunContext[Dependencies], search_query: str) -> ToolRetu
 
 
 def references(result: AgentRunResult[str]) -> int:
-    """Count the distinct documentation chunks the retrieve tool returned during this run."""
+    """Count the distinct documentation chunks the retrieve tool returned for the last question."""
+    messages = result.all_messages()
+    # the repair is a run of its own, so new_messages() would leave out the chunks of the first one
+    question = max(
+        (
+            i
+            for i, message in enumerate(messages)
+            if any(isinstance(part, UserPromptPart) for part in message.parts)
+        ),
+        default=0,
+    )
     return len(
         {
             url
-            for message in result.new_messages()
+            for message in messages[question:]
             for part in message.parts
             if isinstance(part, ToolReturnPart) and part.tool_name == "retrieve"
             for url in part.metadata or ()
@@ -145,15 +157,21 @@ def resolve_model(preset: str | None = None) -> OpenRouterModel | None:
     return OpenRouterModel(model_id, provider=provider)
 
 
-async def run_agent(question: str, preset: str | None = None, message_history=None):
+async def run_agent(
+    question: str,
+    preset: str | None = None,
+    message_history=None,
+    on_status: Callable[[str], None] | None = None,
+):
     """Run the agent with a specific question.
 
     Args:
         question: The user's Pine Script question.
-        preset: Optional model preset name ('sol', 'opus', 'flash')
+        preset: Optional model preset name ('astra', 'opus', 'flash')
                 or a raw OpenRouter model ID.
         message_history: Optional list[ModelMessage] from a previous run
-                         (via result.new_messages()) for multi-turn context.
+                         (via result.all_messages()) for multi-turn context.
+        on_status: Optional function that gets a line to show while the code is repaired.
     """
     logger.info("Running agent with question: %s", question)
 
@@ -166,6 +184,7 @@ async def run_agent(question: str, preset: str | None = None, message_history=No
                 deps=Dependencies(openai=openai, pool=pool),
                 model=resolve_model(preset),
                 message_history=message_history,
+                capabilities=[Repair(on_status)],
             )
 
     except Exception as e:

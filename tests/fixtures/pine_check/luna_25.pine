@@ -1,0 +1,56 @@
+//@version=6
+strategy("ATR Trailing Stop Strategy", overlay = true)
+
+// Inputs
+int fastLength = input.int(14, "Fast SMA length", minval = 1)
+int slowLength = input.int(28, "Slow SMA length", minval = 1)
+int atrLength  = input.int(14, "ATR length", minval = 1)
+float atrMult  = input.float(2.0, "ATR multiplier", minval = 0.1)
+
+// Entry signals
+float fastMA = ta.sma(close, fastLength)
+float slowMA = ta.sma(close, slowLength)
+
+bool longSignal  = ta.crossover(fastMA, slowMA)
+bool shortSignal = ta.crossunder(fastMA, slowMA)
+
+// ATR distance
+float atrDistance = ta.atr(atrLength) * atrMult
+
+// Persistent trailing-stop values
+var float longStop  = na
+var float shortStop = na
+
+bool newLong  = strategy.position_size > 0 and strategy.position_size[1] <= 0
+bool newShort = strategy.position_size < 0 and strategy.position_size[1] >= 0
+
+if strategy.position_size > 0
+    // Initialize from entry price, then ratchet upward only.
+    float candidate = newLong ? strategy.position_avg_price - atrDistance : high - atrDistance
+    longStop := newLong ? candidate : math.max(nz(longStop, candidate), candidate)
+    shortStop := na
+else if strategy.position_size < 0
+    // Initialize from entry price, then ratchet downward only.
+    float candidate = newShort ? strategy.position_avg_price + atrDistance : low + atrDistance
+    shortStop := newShort ? candidate : math.min(nz(shortStop, candidate), candidate)
+    longStop := na
+else
+    longStop := na
+    shortStop := na
+
+// Entries
+if longSignal
+    strategy.entry("Long", strategy.long)
+
+if shortSignal
+    strategy.entry("Short", strategy.short)
+
+// Keep the exit order updated while a position is open.
+strategy.exit("Long Exit", from_entry = "Long", stop = longStop)
+strategy.exit("Short Exit", from_entry = "Short", stop = shortStop)
+
+// Chart display
+plot(fastMA, "Fast SMA", color = color.teal)
+plot(slowMA, "Slow SMA", color = color.orange)
+plot(longStop, "Long ATR stop", color = color.red, style = plot.style_linebr, linewidth = 2)
+plot(shortStop, "Short ATR stop", color = color.red, style = plot.style_linebr, linewidth = 2)

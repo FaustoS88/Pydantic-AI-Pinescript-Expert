@@ -1,0 +1,40 @@
+//@version=6
+strategy("MA Crossover with Trailing Stop", overlay = true)
+
+// Inputs are in ticks.
+int activationTicks = input.int(100, "Trail activation distance (ticks)", minval = 1)
+int trailOffsetTicks = input.int(50, "Trail offset (ticks)", minval = 1)
+int initialStopTicks = input.int(100, "Initial stop distance (ticks)", minval = 1)
+
+// Entry conditions.
+float fastMA = ta.sma(close, 14)
+float slowMA = ta.sma(close, 28)
+
+bool longCondition = ta.crossover(fastMA, slowMA)
+bool shortCondition = ta.crossunder(fastMA, slowMA)
+
+if longCondition
+    strategy.entry("Long", strategy.long)
+
+if shortCondition
+    strategy.entry("Short", strategy.short)
+
+// Call exits on every bar so the orders remain active and update.
+strategy.exit(
+     "Long Exit",
+     from_entry = "Long",
+     trail_points = activationTicks,
+     trail_offset = trailOffsetTicks,
+     loss = initialStopTicks
+)
+
+strategy.exit(
+     "Short Exit",
+     from_entry = "Short",
+     trail_points = activationTicks,
+     trail_offset = trailOffsetTicks,
+     loss = initialStopTicks
+)
+
+plot(fastMA, "Fast MA", color = color.teal)
+plot(slowMA, "Slow MA", color = color.orange)

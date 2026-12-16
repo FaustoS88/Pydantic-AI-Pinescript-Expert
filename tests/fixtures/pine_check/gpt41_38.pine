@@ -1,0 +1,61 @@
+//@version=6
+indicator("Multi-Asset Scoring System", overlay=false)
+
+// Inputs for symbols and timeframe
+string tf = input.timeframe("D", "Timeframe")
+string sym1 = input.symbol("NASDAQ:AAPL", "Symbol 1")
+string sym2 = input.symbol("NASDAQ:MSFT", "Symbol 2")
+string sym3 = input.symbol("NASDAQ:GOOGL", "Symbol 3")
+
+// Function to calculate score for a symbol
+// Example: +1 if RSI > 50, +1 if SMA50 > SMA200
+f_score(string sym) =>
+    float rsi_val = request.security(sym, tf, ta.rsi(close, 14))
+    float sma50 = request.security(sym, tf, ta.sma(close, 50))
+    float sma200 = request.security(sym, tf, ta.sma(close, 200))
+    int score = 0
+    score += rsi_val > 50 ? 1 : 0
+    score += sma50 > sma200 ? 1 : 0
+    score
+
+// Calculate scores
+int score1 = f_score(sym1)
+int score2 = f_score(sym2)
+int score3 = f_score(sym3)
+
+// Display scores in the Data Window
+plot(score1, title=sym1 + " Score", color=color.red)
+plot(score2, title=sym2 + " Score", color=color.green)
+plot(score3, title=sym3 + " Score", color=color.blue)
+
+// Rank symbols by score
+var string[] syms = array.new_string(3)
+var int[] scores = array.new_int(3)
+
+array.set(syms, 0, sym1)
+array.set(syms, 1, sym2)
+array.set(syms, 2, sym3)
+
+array.set(scores, 0, score1)
+array.set(scores, 1, score2)
+array.set(scores, 2, score3)
+
+// Simple bubble sort for ranking
+for i = 0 to 2
+    for j = i + 1 to 2
+        if array.get(scores, j) > array.get(scores, i)
+            // swap scores
+            int tempScore = array.get(scores, i)
+            array.set(scores, i, array.get(scores, j))
+            array.set(scores, j, tempScore)
+            // swap symbols
+            string tempSym = array.get(syms, i)
+            array.set(syms, i, array.get(syms, j))
+            array.set(syms, j, tempSym)
+
+// Show top ranked symbol and score as label
+var label rankLabel = na
+if barstate.islast
+    label.delete(rankLabel)
+    rankLabel := label.new(bar_index, na, text = "Top: " + array.get(syms, 0) + " Score: " + str.tostring(array.get(scores, 0)),
+         xloc = xloc.bar_index, yloc = yloc.price, style=label.style_label_down, color=color.yellow, textcolor=color.black)

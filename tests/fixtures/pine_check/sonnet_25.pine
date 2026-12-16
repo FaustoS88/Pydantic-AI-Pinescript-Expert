@@ -1,0 +1,65 @@
+//@version=6
+strategy("ATR dynamic stop-loss strategy", overlay = true,
+     default_qty_type = strategy.percent_of_equity, default_qty_value = 100)
+
+// ── Inputs ──────────────────────────────────────────────
+int   atrLenInput   = input.int(14, "ATR length", minval = 1)
+float atrMultInput  = input.float(2.0, "ATR stop multiplier", minval = 0.1, step = 0.1)
+float rrInput       = input.float(2.0, "Reward : risk ratio (take profit)", minval = 0.1, step = 0.1)
+bool  trailInput    = input.bool(true, "Trail the stop as price moves in favor")
+
+// ── Entry signals (MA crossover) ────────────────────────
+float ma1 = ta.sma(close, 14)
+float ma2 = ta.sma(close, 28)
+bool longCondition  = ta.crossover(ma1, ma2)
+bool shortCondition = ta.crossunder(ma1, ma2)
+
+// ── ATR distance ────────────────────────────────────────
+float stopDist = ta.atr(atrLenInput) * atrMultInput
+
+// ── Persistent stop / target levels ─────────────────────
+var float longStop    = na
+var float longTarget  = na
+var float shortStop   = na
+var float shortTarget = na
+
+// ── Entries ─────────────────────────────────────────────
+if longCondition
+    strategy.entry("Long", strategy.long)
+if shortCondition
+    strategy.entry("Short", strategy.short)
+
+// ── Long position management ────────────────────────────
+if strategy.position_size > 0
+    if na(longStop)
+        // First bar in the trade: anchor levels to the actual fill price
+        longStop   := strategy.position_avg_price - stopDist
+        longTarget := strategy.position_avg_price + stopDist * rrInput
+    else if trailInput
+        // Ratchet the stop upward only, never down
+        longStop := math.max(longStop, close - stopDist)
+    strategy.exit("Long Exit", from_entry = "Long", stop = longStop, limit = longTarget)
+else
+    longStop   := na
+    longTarget := na
+
+// ── Short position management ───────────────────────────
+if strategy.position_size < 0
+    if na(shortStop)
+        shortStop   := strategy.position_avg_price + stopDist
+        shortTarget := strategy.position_avg_price - stopDist * rrInput
+    else if trailInput
+        // Ratchet the stop downward only, never up
+        shortStop := math.min(shortStop, close + stopDist)
+    strategy.exit("Short Exit", from_entry = "Short", stop = shortStop, limit = shortTarget)
+else
+    shortStop   := na
+    shortTarget := na
+
+// ── Plots ───────────────────────────────────────────────
+plot(ma1, "MA 1", color.new(color.lime, 60))
+plot(ma2, "MA 2", color.new(color.fuchsia, 60))
+plot(longStop,    "Long Stop",    color.red,   2, plot.style_linebr)
+plot(shortStop,   "Short Stop",   color.red,   2, plot.style_linebr)
+plot(longTarget,  "Long Target",  color.green, 1, plot.style_linebr)
+plot(shortTarget, "Short Target", color.green, 1, plot.style_linebr)

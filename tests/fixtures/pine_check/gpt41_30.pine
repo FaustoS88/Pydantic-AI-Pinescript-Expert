@@ -1,0 +1,47 @@
+//@version=6
+indicator("Support and Resistance with Pivots", overlay=true, max_lines_count=500)
+
+// User inputs
+pivotSize = input.int(5, "Pivot Lookback/Lookforward")
+maxLineLength = input.int(100, "Max Line Length", minval=2)
+resistanceColor = input.color(color.red, "Resistance Color")
+supportColor = input.color(color.green, "Support Color")
+
+// Arrays to hold active lines
+var array<line> resistanceLines = array.new<line>()
+var array<line> supportLines = array.new<line>()
+
+// Function to check if lines are breached or too long and update them
+f_checkLinesForBreaches(array<line> lines, int maxLength) =>
+    int fromIdx = lines.size() > 0 ? lines.size() - 1 : na
+    for i = fromIdx to 0 by -1
+        line ln = lines.get(i)
+        float linePrice = ln.get_price(bar_index)
+        // Check if price crossed the line this bar
+        bool crossed = math.sign(close[1] - linePrice) != math.sign(close - linePrice)
+        bool tooLong = (bar_index - ln.get_x1()) > maxLength
+        // Extend line to current bar if active
+        ln.set_x2(bar_index)
+        if crossed or tooLong
+            ln.set_extend(extend.none)  // Stop extending
+            lines.remove(i)             // Remove from active array
+
+// Detect pivots
+float pivotHigh = ta.pivothigh(pivotSize, pivotSize)
+float pivotLow = ta.pivotlow(pivotSize, pivotSize)
+
+// Create resistance lines on new pivot highs
+if not na(pivotHigh)
+    int x1 = bar_index - pivotSize
+    line newResistance = line.new(x1, pivotHigh, bar_index, pivotHigh, extend=extend.right, color=resistanceColor, width=2)
+    array.push(resistanceLines, newResistance)
+
+// Create support lines on new pivot lows
+if not na(pivotLow)
+    int x1 = bar_index - pivotSize
+    line newSupport = line.new(x1, pivotLow, bar_index, pivotLow, extend=extend.right, color=supportColor, width=2)
+    array.push(supportLines, newSupport)
+
+// Check existing lines for breaches or max length
+f_checkLinesForBreaches(resistanceLines, maxLineLength)
+f_checkLinesForBreaches(supportLines, maxLineLength)

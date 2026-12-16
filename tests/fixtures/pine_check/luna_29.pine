@@ -1,0 +1,22 @@
+//@version=6
+strategy("Bollinger Band Breakout", overlay = true)
+
+// Bollinger Band settings
+int length = input.int(20, "Length", minval = 1)
+float multiplier = input.float(2.0, "Standard deviation", minval = 0.1, step = 0.1)
+
+// Calculate the bands
+float basis = ta.sma(close, length)
+float bandOffset = multiplier * ta.stdev(close, length)
+float upper = basis + bandOffset
+float lower = basis - bandOffset
+
+// Enter long when the close crosses above the upper band
+if ta.crossover(close, upper)
+    strategy.entry("Long", strategy.long)
+
+// Plot the bands
+plot(basis, "Basis", color = color.blue)
+upperPlot = plot(upper, "Upper band", color = color.green)
+lowerPlot = plot(lower, "Lower band", color = color.red)
+fill(upperPlot, lowerPlot, color = color.new(color.blue, 90))

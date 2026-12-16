@@ -7,12 +7,14 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
 from pydantic_ai.models.test import TestModel
 
-from run import main
+import agent
+import run
 
 RUN_PY = Path(__file__).resolve().parent.parent / "run.py"
 
@@ -58,7 +60,7 @@ class TestQuery:
             patch("agent.hybrid_retrieve", AsyncMock(side_effect=Exception("invalid key"))),
             pytest.raises(SystemExit, match="Error: no response from the agent"),
         ):
-            main(["query", "How do I plot an EMA?"])
+            run.main(["query", "How do I plot an EMA?"])
 
         assert "Response:" not in capsys.readouterr().out
         assert "Error running agent: invalid key" in caplog.text
@@ -77,6 +79,39 @@ class TestInteractive:
             env={**os.environ, "OPENAI_API_KEY": "sk-dummy"},
         )
         assert result.returncode == 0, result.stderr
+
+
+class TestValidation:
+    # the repair line is printed while the agent works, the outcome after the answer
+    ANSWER = '```pine\n//@version=6\nindicator("A")\n```'
+
+    @pytest.fixture(autouse=True)
+    def _agent(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        async def run_agent(question: str, *, on_status, **kwargs) -> SimpleNamespace:
+            on_status("Basic check found errors, fixing the code...")
+            return SimpleNamespace(output=self.ANSWER, all_messages=list)
+
+        monkeypatch.setattr(agent, "run_agent", run_agent)
+
+    async def test_query_prints_the_repair_line_and_the_result(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        await run.query("Plot the close", None)
+        assert capsys.readouterr().out == (
+            f"Basic check found errors, fixing the code...\n\nResponse:\n{self.ANSWER}\n\n"
+            "Basic check: no errors found\n"
+        )
+
+    async def test_interactive_prints_the_repair_line_and_the_result(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        questions = iter(["Plot the close", "exit"])
+        monkeypatch.setattr("builtins.input", lambda prompt: next(questions))
+        await run.interactive(None)
+        assert capsys.readouterr().out.endswith(
+            f"Basic check found errors, fixing the code...\n\n{self.ANSWER}\n\n"
+            "Basic check: no errors found\n"
+        )
 
 
 class TestApiKey:

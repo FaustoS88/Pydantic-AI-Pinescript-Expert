@@ -1,0 +1,45 @@
+//@version=6
+indicator("Pivot Support and Resistance", overlay = true, max_lines_count = 500)
+
+int pivotSize = input.int(5, "Pivot lookback/lookforward", minval = 1)
+int maxLineLength = input.int(100, "Maximum active line length", minval = 2)
+color resistanceColor = input.color(color.fuchsia, "Resistance color")
+color supportColor = input.color(color.lime, "Support color")
+
+// Extend active lines until price crosses them or they reach the maximum length.
+checkLinesForBreaches(array<line> lines, int maxLength) =>
+    int lastIndex = lines.size() > 0 ? lines.size() - 1 : na
+    if not na(lastIndex)
+        for i = lastIndex to 0
+            line levelLine = lines.get(i)
+            float level = levelLine.get_price(bar_index)
+            bool crossed = math.sign(close[1] - level) != math.sign(close - level)
+            bool tooLong = bar_index - levelLine.get_x1() > maxLength
+
+            levelLine.set_x2(bar_index)
+            if crossed or tooLong
+                levelLine.set_extend(extend.none)
+                lines.remove(i)
+
+// Keep track of active resistance and support lines.
+var array<line> resistanceLines = array.new<line>()
+var array<line> supportLines = array.new<line>()
+
+// Pivots are confirmed only after `pivotSize` bars to the right.
+float pivotHigh = ta.pivothigh(pivotSize, pivotSize)
+float pivotLow = ta.pivotlow(pivotSize, pivotSize)
+
+if not na(pivotHigh)
+    int pivotBar = bar_index - pivotSize
+    array.push(resistanceLines, line.new(
+         pivotBar, pivotHigh, bar_index, pivotHigh,
+         extend = extend.right, color = resistanceColor))
+
+if not na(pivotLow)
+    int pivotBar = bar_index - pivotSize
+    array.push(supportLines, line.new(
+         pivotBar, pivotLow, bar_index, pivotLow,
+         extend = extend.right, color = supportColor))
+
+checkLinesForBreaches(resistanceLines, maxLineLength)
+checkLinesForBreaches(supportLines, maxLineLength)

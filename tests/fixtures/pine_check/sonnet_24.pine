@@ -1,0 +1,31 @@
+//@version=6
+indicator("EMA 20/50 Crossover", overlay = true)
+
+// Inputs
+fastLen = input.int(20, "Fast EMA length", minval = 1)
+slowLen = input.int(50, "Slow EMA length", minval = 1)
+
+// Calculations
+emaFast = ta.ema(close, fastLen)
+emaSlow = ta.ema(close, slowLen)
+
+// Crossover detection
+bullCross = ta.crossover(emaFast, emaSlow)
+bearCross = ta.crossunder(emaFast, emaSlow)
+
+// Plot EMAs
+plot(emaFast, "EMA 20", color.new(color.blue, 0), 2)
+plot(emaSlow, "EMA 50", color.new(color.orange, 0), 2)
+
+// Plot crossover markers
+plotshape(bullCross, "Bullish Cross", shape.triangleup, location.belowbar,
+     color.green, size = size.small, text = "Buy")
+plotshape(bearCross, "Bearish Cross", shape.triangledown, location.abovebar,
+     color.red, size = size.small, text = "Sell")
+
+// Optional: subtle background highlight on cross bars
+bgcolor(bullCross ? color.new(color.green, 85) : bearCross ? color.new(color.red, 85) : na)
+
+// Alerts
+alertcondition(bullCross, "EMA Bullish Cross", "EMA 20 crossed above EMA 50")
+alertcondition(bearCross, "EMA Bearish Cross", "EMA 20 crossed below EMA 50")

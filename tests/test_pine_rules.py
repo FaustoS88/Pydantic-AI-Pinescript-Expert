@@ -1,0 +1,154 @@
+"""Tests for the offline rules, on the table of argument names the project ships."""
+
+from __future__ import annotations
+
+import pytest
+
+from pine_rules import SIGNATURES, Finding, check
+
+STRATEGY = """//@version=6
+strategy("s", overlay=true)
+if ta.crossover(close, ta.sma(close, 20))
+    strategy.entry("L", strategy.long)
+"""
+
+
+def codes(source: str) -> list[str]:
+    return [finding.code for finding in check(source)]
+
+
+def pl009(source: str) -> list[Finding]:
+    return [finding for finding in check(source) if finding.code == "PL009"]
+
+
+class TestDeclaration:
+    def test_a_valid_strategy_has_no_errors(self) -> None:
+        assert check(STRATEGY) == []
+
+    def test_a_missing_declaration_points_at_the_first_statement(self) -> None:
+        [finding] = check("//@version=6\n\nplot(close)\n")
+        assert (finding.code, finding.line) == ("PL001", 3)
+
+    @pytest.mark.parametrize(
+        "before",
+        ['const string TITLE = "A"', "import acme/tools/1 as tools"],
+        ids=["constant", "import"],
+    )
+    def test_a_line_before_the_declaration_is_accepted(self, before: str) -> None:
+        assert check(f'//@version=6\n{before}\nindicator("i")\nplot(close)\n') == []
+
+    def test_two_declarations(self) -> None:
+        assert "PL002" in codes('//@version=6\nindicator("i")\nstrategy("s")\nplot(close)\n')
+
+    def test_a_strategy_call_in_an_indicator(self) -> None:
+        source = (
+            '//@version=6\nindicator("i")\nif close > open\n'
+            '    strategy.entry("L", strategy.long)\n'
+        )
+        assert "PL004" in codes(source)
+
+
+class TestBlocks:
+    def test_an_unclosed_parenthesis(self) -> None:
+        assert "PL005" in codes('//@version=6\nindicator("i")\nplot(close\n')
+
+    def test_commented_out_code_is_ignored(self) -> None:
+        source = (
+            '//@version=6\nindicator("i")\n// strategy.entry("L", strategy.long)\nplot(close)\n'
+        )
+        assert check(source) == []
+
+    def test_string_literals_are_ignored(self) -> None:
+        assert check('//@version=6\nindicator("plot( strategy.entry(")\nplot(close)\n') == []
+
+    def test_an_escaped_quote_does_not_end_the_string(self) -> None:
+        assert check('//@version=6\nindicator("A \\" (")\nplot(close)\n') == []
+
+    def test_a_triple_quoted_string_spans_its_lines(self) -> None:
+        source = '//@version=6\nindicator("i")\nstring s = """\n(\n"""\nplot(close)\n'
+        assert check(source) == []
+        assert codes(source + "plot(close\n") == ["PL005"]
+
+    def test_plot_is_allowed_in_a_library(self) -> None:
+        source = '//@version=6\nlibrary("l")\nexport f(float x) => x * 2\nplot(close)\n'
+        assert check(source) == []
+
+    def test_an_output_call_inside_a_local_block(self) -> None:
+        [finding] = check('//@version=6\nindicator("i")\nif close > open\n    plotshape(true)\n')
+        assert (finding.code, finding.line) == ("PL007", 4)
+
+    def test_an_output_call_at_global_scope_is_fine(self) -> None:
+        assert check('//@version=6\nindicator("i")\nplotshape(true)\n') == []
+
+    def test_output_calls_wrapped_inside_brackets_are_not_in_a_local_block(self) -> None:
+        source = (
+            '//@version=6\nindicator("i")\n'
+            "fill(\n    plot(high),\n    plot(low),\n    color=color.new(color.blue, 90)\n)\n"
+        )
+        assert check(source) == []
+
+    def test_a_wrapped_call_is_not_a_local_block(self) -> None:
+        assert check('//@version=6\nindicator("i")\nplot(close,\n     color=color.red)\n') == []
+
+
+class TestArgumentNames:
+    def test_an_accepted_name_is_left_alone(self) -> None:
+        assert pl009('//@version=6\nindicator("i")\nplot(close, color=color.red)\n') == []
+
+    def test_a_wrong_name_is_reported_at_its_column(self) -> None:
+        [finding] = pl009('//@version=6\nindicator("i")\nplot(close, colr=color.red)\n')
+        assert (finding.line, finding.column) == (3, 13)
+        assert finding.message == '"plot" has no argument named "colr"'
+
+    def test_a_name_from_another_function_is_reported(self) -> None:
+        assert len(pl009('//@version=6\nindicator("i")\nplot(close, length=20)\n')) == 1
+
+    def test_a_keyword_inside_a_nested_call_belongs_to_the_inner_function(self) -> None:
+        source = '//@version=6\nindicator("i")\nplot(ta.sma(close, length=20), color=color.red)\n'
+        assert pl009(source) == []
+
+    def test_a_wrong_name_in_a_nested_call_is_reported(self) -> None:
+        source = '//@version=6\nindicator("i")\nplot(ta.sma(close, lenght=20), color=color.red)\n'
+        [finding] = pl009(source)
+        assert finding.column == 20
+        assert finding.message == '"ta.sma" has no argument named "lenght"'
+
+    def test_a_comparison_is_not_a_keyword_argument(self) -> None:
+        source = (
+            '//@version=6\nindicator("i")\n'
+            "plot(close, color=close == open ? color.red : color.blue)\n"
+        )
+        assert pl009(source) == []
+
+    def test_a_string_literal_is_not_a_keyword_argument(self) -> None:
+        assert pl009('//@version=6\nindicator("i")\nplot(close, title="rsi=70")\n') == []
+
+    def test_a_function_that_takes_no_keyword_argument(self) -> None:
+        assert pl009('//@version=6\nindicator("i")\nmath.max(close)\n') == []
+        [finding] = pl009('//@version=6\nindicator("i")\nmath.max(foo=close)\n')
+        assert finding.message == '"math.max" takes no keyword argument'
+
+    def test_a_function_outside_the_table_is_left_alone(self) -> None:
+        assert pl009('//@version=6\nindicator("i")\nfoo(bar=1)\n') == []
+
+    def test_a_generic_constructor_reads_its_generic_entry(self) -> None:
+        [finding] = pl009('//@version=6\nindicator("i")\narray.new<int>(sizes=2)\n')
+        assert finding.message == '"array.new<int>" has no argument named "sizes"'
+        source = '//@version=6\nindicator("i")\narray.new<int>(size=2, initial_value=0)\n'
+        assert pl009(source) == []
+
+    def test_a_call_on_an_imported_alias_is_left_alone(self) -> None:
+        call = "ta.sma(close, lenght=20)\n"
+        assert pl009(f'//@version=6\nindicator("i")\nimport acme/tools/1 as ta\n{call}') == []
+        assert len(pl009(f'//@version=6\nindicator("i")\n{call}')) == 1
+
+    def test_an_import_without_an_alias_binds_the_library_name(self) -> None:
+        source = '//@version=6\nindicator("i")\nimport acme/ta/1\nta.sma(close, lenght=20)\n'
+        assert pl009(source) == []
+
+
+class TestShippedTable:
+    def test_the_module_carries_the_table(self) -> None:
+        assert len(SIGNATURES) == 475
+        assert "color" in SIGNATURES["plot"]
+        assert SIGNATURES["math.max"] == frozenset()

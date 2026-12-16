@@ -1,0 +1,18 @@
+//@version=6
+strategy("Example Strategy with High Detail", overlay=true, use_bar_magnifier=true, max_bars_back=10000)
+
+// Example logic: simple moving average crossover
+fastLength = 9
+slowLength = 21
+
+fastMA = ta.sma(close, fastLength)
+slowMA = ta.sma(close, slowLength)
+
+if ta.crossover(fastMA, slowMA)
+    strategy.entry("Long", strategy.long)
+else if ta.crossunder(fastMA, slowMA)
+    strategy.close("Long")
+
+// Plot MAs
+plot(fastMA, color=color.blue)
+plot(slowMA, color=color.orange)

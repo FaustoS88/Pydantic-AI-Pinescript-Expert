@@ -1,0 +1,16 @@
+//@version=6
+indicator("Multi-indicator alert", overlay = true)
+
+rsi     = ta.rsi(close, 14)
+ema     = ta.ema(close, 50)
+[macdLine, signalLine, _] = ta.macd(close, 12, 26, 9)
+
+// All conditions must be true
+longSignal  = ta.crossover(close, ema) and rsi > 50 and macdLine > signalLine
+shortSignal = ta.crossunder(close, ema) and rsi < 50 and macdLine < signalLine
+
+plotshape(longSignal,  "Long",  shape.triangleup,   location.belowbar, color.lime)
+plotshape(shortSignal, "Short", shape.triangledown, location.abovebar, color.red)
+
+alertcondition(longSignal,  "Long Signal",  "Long: price crossed above EMA, RSI > 50, MACD bullish")
+alertcondition(shortSignal, "Short Signal", "Short: price crossed below EMA, RSI < 50, MACD bearish")

@@ -1,0 +1,27 @@
+//@version=6
+indicator("Compound Alert Example", overlay=false)
+
+// User inputs to enable alerts
+detectLongsInput = input.bool(true, "Detect Longs")
+detectShortsInput = input.bool(true, "Detect Shorts")
+
+// Indicator calculations
+rsiValue = ta.rsi(close, 14)
+ema50 = ta.ema(close, 50)
+
+// Conditions
+longCondition = detectLongsInput and ta.crossover(rsiValue, 50)
+shortCondition = detectShortsInput and ta.crossunder(rsiValue, 50)
+
+// Plot RSI and EMA for visualization
+plot(rsiValue, "RSI")
+hline(50)
+plot(ema50, "EMA 50")
+
+// Plot signals on chart
+plotchar(longCondition, "Long Signal", "▲", location.belowbar, color.lime, size=size.tiny)
+plotchar(shortCondition, "Short Signal", "▼", location.abovebar, color.red, size=size.tiny)
+
+// Combined alert condition
+alertcondition(longCondition or shortCondition, title="Long or Short Alert", message="RSI crossed 50")
+

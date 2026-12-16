@@ -37,23 +37,27 @@ async def check_database():
 async def query(question: str, preset: str | None) -> None:
     """Answer one question and print the response."""
     from agent import run_agent
+    from validation import status_line
 
     if preset:
         from config import MODEL_PRESETS
 
         label = f"{preset} ({MODEL_PRESETS[preset]})" if preset in MODEL_PRESETS else preset
         print(f"Model: {label}")
-    result = await run_agent(question, preset=preset)
+    result = await run_agent(question, preset=preset, on_status=print)
     if result is None:
         sys.exit("Error: no response from the agent (details in the log above).")
 
     print("\nResponse:")
     print(result.output)
+    if line := status_line(result.output):
+        print("\n" + line)
 
 
 async def interactive(preset: str | None) -> None:
     """Chat until 'exit' or the end of input; each answer sees the earlier turns."""
     from agent import run_agent
+    from validation import status_line
 
     print("Ask any question about Pine Script v6.")
     print("Type 'clear' to forget the conversation, 'exit' to quit.")
@@ -76,11 +80,13 @@ async def interactive(preset: str | None) -> None:
         if not question:
             continue
 
-        result = await run_agent(question, preset=preset, message_history=history)
+        result = await run_agent(question, preset=preset, message_history=history, on_status=print)
         if result is None:
             print("Error: no response from the agent (details in the log above).")
             continue
         print("\n" + result.output)
+        if line := status_line(result.output):
+            print("\n" + line)
         history = result.all_messages()
 
 

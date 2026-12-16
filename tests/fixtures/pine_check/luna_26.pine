@@ -1,0 +1,65 @@
+//@version=6
+indicator("RSI with Divergence Detection", overlay = false)
+
+// Inputs
+rsiLength   = input.int(14, "RSI Length", minval = 1)
+pivotLeft   = input.int(5, "Pivot Bars Left", minval = 1)
+pivotRight  = input.int(5, "Pivot Bars Right", minval = 1)
+
+// RSI
+rsi = ta.rsi(close, rsiLength)
+plot(rsi, "RSI", color = color.blue, linewidth = 2)
+hline(70, "Overbought", color = color.new(color.gray, 40))
+hline(50, "Middle", color = color.new(color.gray, 65))
+hline(30, "Oversold", color = color.new(color.gray, 40))
+
+// Confirmed price pivots. A pivot is detected pivotRight bars after it occurs.
+priceLow  = ta.pivotlow(low, pivotLeft, pivotRight)
+priceHigh = ta.pivothigh(high, pivotLeft, pivotRight)
+
+// RSI values at the corresponding pivot bars
+rsiAtLow  = rsi[pivotRight]
+rsiAtHigh = rsi[pivotRight]
+
+// Keep the previous confirmed price-pivot and its RSI value
+var float previousLowPrice  = na
+var float previousLowRsi    = na
+var float previousHighPrice = na
+var float previousHighRsi   = na
+
+bool bullishDivergence = false
+bool bearishDivergence = false
+
+if not na(priceLow)
+    bullishDivergence := not na(previousLowPrice) and priceLow < previousLowPrice and rsiAtLow > previousLowRsi
+    previousLowPrice := priceLow
+    previousLowRsi := rsiAtLow
+
+if not na(priceHigh)
+    bearishDivergence := not na(previousHighPrice) and priceHigh > previousHighPrice and rsiAtHigh < previousHighRsi
+    previousHighPrice := priceHigh
+    previousHighRsi := rsiAtHigh
+
+// Mark the pivot bar; offset accounts for pivot confirmation delay.
+plotshape(
+     bullishDivergence ? rsiAtLow : na,
+     title = "Bullish divergence",
+     style = shape.triangleup,
+     location = location.absolute,
+     color = color.lime,
+     size = size.small,
+     offset = -pivotRight
+)
+plotshape(
+     bearishDivergence ? rsiAtHigh : na,
+     title = "Bearish divergence",
+     style = shape.triangledown,
+     location = location.absolute,
+     color = color.red,
+     size = size.small,
+     offset = -pivotRight
+)
+
+// Alerts
+alertcondition(bullishDivergence, "Bullish RSI divergence", "Regular bullish RSI divergence detected.")
+alertcondition(bearishDivergence, "Bearish RSI divergence", "Regular bearish RSI divergence detected.")

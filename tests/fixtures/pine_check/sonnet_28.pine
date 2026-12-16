@@ -1,0 +1,14 @@
+//@version=6
+indicator("VWMA vs SMA", overlay = true)
+
+int lengthInput = input.int(20, "Length", minval = 1)
+float srcInput = input.source(close, "Source")
+
+float vwmaSeries = ta.vwma(srcInput, lengthInput)
+float smaSeries = ta.sma(srcInput, lengthInput)
+
+vwmaPlot = plot(vwmaSeries, "VWMA", color.blue, 2)
+smaPlot = plot(smaSeries, "SMA", color.gray, 1)
+
+// Fill green when VWMA > SMA, red otherwise.
+fill(vwmaPlot, smaPlot, vwmaSeries > smaSeries ? color.new(color.green, 80) : color.new(color.red, 80))

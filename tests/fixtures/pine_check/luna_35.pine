@@ -1,0 +1,5 @@
+//@version=6
+indicator("Volume condition", overlay = false)
+
+hasVolume = volume > 0
+plot(hasVolume ? volume : na)

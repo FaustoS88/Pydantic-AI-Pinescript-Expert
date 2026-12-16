@@ -1,0 +1,31 @@
+//@version=6
+indicator("Bollinger Bands", shorttitle = "BB", overlay = true)
+
+// ── Inputs ──────────────────────────────────────────────
+int    lengthInput = input.int(20, "Length", minval = 1)
+float  srcInput    = input.source(close, "Source")
+float  multInput   = input.float(2.0, "StdDev multiplier", minval = 0.001, step = 0.1)
+string maTypeInput = input.string("SMA", "Basis MA type", options = ["SMA", "EMA", "SMMA (RMA)", "WMA", "VWMA"])
+int    offsetInput = input.int(0, "Offset", minval = -500, maxval = 500)
+
+// ── Moving average selector ─────────────────────────────
+ma(float source, int length, string type) =>
+    switch type
+        "SMA"        => ta.sma(source, length)
+        "EMA"        => ta.ema(source, length)
+        "SMMA (RMA)" => ta.rma(source, length)
+        "WMA"        => ta.wma(source, length)
+        "VWMA"       => ta.vwma(source, length)
+        => na
+
+// ── Calculation ─────────────────────────────────────────
+float basis = ma(srcInput, lengthInput, maTypeInput)
+float dev   = multInput * ta.stdev(srcInput, lengthInput)
+float upper = basis + dev
+float lower = basis - dev
+
+// ── Plots ───────────────────────────────────────────────
+plot(basis, "Basis", color = #FF6D00, offset = offsetInput)
+p1 = plot(upper, "Upper", color = #2962FF, offset = offsetInput)
+p2 = plot(lower, "Lower", color = #2962FF, offset = offsetInput)
+fill(p1, p2, title = "Background", color = color.new(#2962FF, 90))

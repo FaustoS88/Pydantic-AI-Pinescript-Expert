@@ -1,0 +1,42 @@
+//@version=6
+strategy("ATR Dynamic Stop Loss Strategy", overlay=true)
+
+// User inputs
+atrLength = input.int(14, "ATR Length")
+atrMultiplier = input.float(1.5, "ATR Multiplier for Stop Loss", step=0.1, minval=0.1)
+
+// Calculate ATR
+atrValue = ta.atr(atrLength)
+
+// Calculate moving averages for entry signals
+fastMA = ta.sma(close, 14)
+slowMA = ta.sma(close, 28)
+
+// Entry conditions
+longCondition = ta.crossover(fastMA, slowMA) and strategy.position_size <= 0
+shortCondition = ta.crossunder(fastMA, slowMA) and strategy.position_size >= 0
+
+// Place entries
+if (longCondition)
+    strategy.entry("Long", strategy.long)
+
+if (shortCondition)
+    strategy.entry("Short", strategy.short)
+
+// Calculate stop loss levels dynamically based on ATR
+longStopPrice = strategy.position_avg_price - atrValue * atrMultiplier
+shortStopPrice = strategy.position_avg_price + atrValue * atrMultiplier
+
+// Place exits with ATR-based stop loss
+if (strategy.position_size > 0)
+    strategy.exit("Long Exit", from_entry="Long", stop=longStopPrice)
+
+if (strategy.position_size < 0)
+    strategy.exit("Short Exit", from_entry="Short", stop=shortStopPrice)
+
+// Plot MAs and stop loss levels for visualization
+plot(fastMA, color=color.blue, title="Fast MA")
+plot(slowMA, color=color.orange, title="Slow MA")
+
+plot(strategy.position_size > 0 ? longStopPrice : na, color=color.red, style=plot.style_linebr, title="Long Stop Loss")
+plot(strategy.position_size < 0 ? shortStopPrice : na, color=color.red, style=plot.style_linebr, title="Short Stop Loss")

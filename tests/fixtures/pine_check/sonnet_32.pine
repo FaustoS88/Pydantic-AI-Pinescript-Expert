@@ -1,0 +1,27 @@
+//@version=6
+indicator("MTF Trend Filter", overlay = true)
+
+string htf    = input.timeframe("240", "Higher timeframe")
+int    emaLen = input.int(50, "HTF EMA length", minval = 1)
+
+// Prevent accidentally selecting a lower timeframe than the chart's
+if timeframe.in_seconds() > timeframe.in_seconds(htf)
+    runtime.error("Chart timeframe must be less than or equal to the higher timeframe.")
+
+// Non-repainting request: offset by 1 + lookahead_on.
+// A tuple fetches several values in one call.
+[htfEma, htfClose] = request.security(
+     syminfo.tickerid, htf,
+     [ta.ema(close, emaLen)[1], close[1]],
+     lookahead = barmerge.lookahead_on)
+
+bool bullishHtf = htfClose > htfEma
+
+plot(htfEma, "HTF EMA", bullishHtf ? color.green : color.red, 2)
+bgcolor(bullishHtf ? color.new(color.green, 90) : color.new(color.red, 90))
+
+// Example: only take LTF signals in the direction of the HTF trend
+float ltfFast = ta.ema(close, 9)
+float ltfSlow = ta.ema(close, 21)
+bool longSignal = ta.crossover(ltfFast, ltfSlow) and bullishHtf
+plotshape(longSignal, "Long", shape.triangleup, location.belowbar, color.green, size = size.small)

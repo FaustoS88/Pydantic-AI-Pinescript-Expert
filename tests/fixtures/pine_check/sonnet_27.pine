@@ -1,0 +1,45 @@
+//@version=6
+strategy("Custom ATR trailing stop", overlay = true)
+
+int   atrLength = input.int(14, "ATR length", minval = 1)
+float atrMult   = input.float(3.0, "ATR multiplier", minval = 0.1, step = 0.1)
+
+float ma1 = ta.sma(close, 14)
+float ma2 = ta.sma(close, 28)
+float atr = ta.atr(atrLength)
+
+bool longCondition  = ta.crossover(ma1, ma2)  and strategy.position_size == 0
+bool shortCondition = ta.crossunder(ma1, ma2) and strategy.position_size == 0
+
+if longCondition
+    strategy.entry("Long", strategy.long)
+if shortCondition
+    strategy.entry("Short", strategy.short)
+
+var float longStop  = na
+var float shortStop = na
+
+// Long: stop trails up, never moves down
+if strategy.position_size > 0
+    float candidate = close - atr * atrMult
+    longStop := na(longStop) ? candidate : math.max(longStop, candidate)
+else
+    longStop := na
+
+// Short: stop trails down, never moves up
+if strategy.position_size < 0
+    float candidate = close + atr * atrMult
+    shortStop := na(shortStop) ? candidate : math.min(shortStop, candidate)
+else
+    shortStop := na
+
+// Call on every bar so the emulator gets the latest stop price
+if strategy.position_size > 0
+    strategy.exit("Long exit", from_entry = "Long", stop = longStop)
+if strategy.position_size < 0
+    strategy.exit("Short exit", from_entry = "Short", stop = shortStop)
+
+plot(longStop,  "Long Stop",  color.red, 2, plot.style_linebr)
+plot(shortStop, "Short Stop", color.red, 2, plot.style_linebr)
+plot(ma1, "MA 1", color.new(color.lime, 60))
+plot(ma2, "MA 2", color.new(color.fuchsia, 60))

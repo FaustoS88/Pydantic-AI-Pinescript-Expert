@@ -1,0 +1,23 @@
+//@version=6
+indicator("RSI with Overbought/Oversold Levels", overlay=false)
+
+// Input for RSI length
+rsiLength = input.int(14, "RSI Length")
+
+// Calculate RSI
+rsiValue = ta.rsi(close, rsiLength)
+
+// Plot RSI with color depending on level 50
+rsiColor = rsiValue >= 50 ? color.lime : color.fuchsia
+plot(rsiValue, "RSI", color=rsiColor, linewidth=2)
+
+// Plot overbought and oversold horizontal lines
+hline(70, "Overbought (70)", color=color.red, linestyle=hline.style_dashed)
+hline(30, "Oversold (30)", color=color.green, linestyle=hline.style_dashed)
+
+// Plot middle line at 50
+hline(50, "Middle Line (50)", color=color.gray)
+
+// Optional: plot shapes on RSI crossing overbought/oversold
+plotshape(ta.crossover(rsiValue, 30), title="RSI Cross Over Oversold", location=location.bottom, shape=shape.triangleup, color=color.green, size=size.tiny)
+plotshape(ta.crossunder(rsiValue, 70), title="RSI Cross Under Overbought", location=location.top, shape=shape.triangledown, color=color.red, size=size.tiny)
