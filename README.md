@@ -273,6 +273,8 @@ Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has the
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
 
+Pine Script Expert is an independent project, not affiliated with or endorsed by TradingView. Pine Script and TradingView are trademarks of TradingView, Inc.
+
 ## Acknowledgments
 
 - [Archon V1](https://github.com/coleam00/Archon/tree/e2805b875/iterations/v1-single-agent) by [Cole Medin](https://github.com/coleam00), the Pydantic AI docs agent that inspired this project
