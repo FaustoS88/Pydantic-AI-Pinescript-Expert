@@ -7,8 +7,9 @@ on:
     branches: [develop, main]
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # Every push to develop or main gets its own group, so none of its runs is cancelled or replaced
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
