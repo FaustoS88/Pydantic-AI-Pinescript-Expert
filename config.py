@@ -90,7 +90,7 @@ THINKING_EFFORT = os.getenv("PINESCRIPT_THINKING_EFFORT", "low")  # low | medium
 
 MODEL_PRESETS = {
     "default": "openai/gpt-6-luna",
-    "sol": "openai/gpt-6.2-sol",
+    "astra": "openai/gpt-6.3-astra",
     "opus": "anthropic/claude-opus-5.5",
     "flash": "google/gemini-3.8-flash",
 }

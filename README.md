@@ -206,7 +206,7 @@ Switch between LLM providers using the `--model` flag. Presets are defined in `c
 | Preset    | Model                       |
 |-----------|-----------------------------|
 | `default` | `openai/gpt-6-luna`         |
-| `sol`     | `openai/gpt-6.2-sol`        |
+| `astra`   | `openai/gpt-6.3-astra`      |
 | `opus`    | `anthropic/claude-opus-5.5` |
 | `flash`   | `google/gemini-3.8-flash`   |
 
@@ -216,7 +216,7 @@ Models that reason run with effort `low`, and each model request has up to 4,000
 
 ```bash
 # Use a preset
-python run.py query "How to use request.security?" --model sol
+python run.py query "How to use request.security?" --model astra
 python run.py interactive --model opus
 
 # Or pass any OpenRouter model ID directly
