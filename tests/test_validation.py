@@ -50,6 +50,12 @@ class TestScriptErrors:
         assert script_errors(GOOD) == []
         assert script_errors(BAD) == [ERROR]
 
+    def test_a_study_declaration_is_checked(self) -> None:
+        answer = answer_with('//@version=6\nstudy("A")\nplot(close)')
+        assert script_errors(answer) == [
+            "line 2: study() is not a Pine Script v6 function; use indicator()"
+        ]
+
     def test_checks_every_script_of_the_answer(self, checked: list[str]) -> None:
         assert script_errors(GOOD + "\n\n" + BAD) == [ERROR]
         assert len(checked) == 2
