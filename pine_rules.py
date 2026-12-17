@@ -2,8 +2,8 @@
 
 They catch a missing or repeated declaration, strategy calls outside a strategy,
 output calls inside a local block, unbalanced brackets, and argument names that
-the function does not take, read from pine_signatures.json. Nothing goes on the
-network.
+the function does not take, read from pine_signatures.json, and v5 names that v6
+does not have. Nothing goes on the network.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ SIGNATURES: dict[str, frozenset[str]] = {
     ).items()
 }
 
-DECLARATION = re.compile(r"^[ \t]*(indicator|strategy|library)[ \t]*\(")
+DECLARATION = re.compile(r"^[ \t]*(indicator|strategy|library|study)[ \t]*\(")
 STRATEGY_CALL = re.compile(r"\bstrategy[ \t]*\.[ \t]*\w+[ \t]*\(")
 LOCAL_OUTPUT = re.compile(
     r"^[ \t]+(plot|plotshape|plotchar|plotcandle|plotbar|plotarrow"
@@ -35,6 +35,13 @@ IMPORT = re.compile(
     re.MULTILINE,
 )
 BRACKETS = {"(": ")", "[": "]", "{": "}"}
+# v5 calls that Pine Script v6 does not have: the code of the rule and the replacement to suggest
+REMOVED_CALLS = {
+    "study": ("PL010", "indicator()"),
+    "security": ("PL011", "request.security()"),
+    "tostring": ("PL012", "str.tostring()"),
+    "iff": ("PL013", "the ternary operator"),
+}
 
 
 @dataclass(frozen=True)
@@ -88,7 +95,7 @@ def _clean(source: str) -> list[str]:
 
 
 def _calls(line: str):
-    """Yield (name, arguments, first argument offset) for each call."""
+    """Yield (name, arguments, first argument offset, name offset) for each call."""
     for match in CALL_START.finditer(line):
         depth = 1
         index = match.end()
@@ -102,7 +109,7 @@ def _calls(line: str):
             continue
         base, generic = match.group(1), match.group(2)
         name = f"{base}<{generic}>" if generic is not None else base
-        yield name, line[match.end() : index - 1], match.end()
+        yield name, line[match.end() : index - 1], match.end(), match.start(1) + 1
 
 
 def _keyword_arguments(arguments: str, start: int):
@@ -201,7 +208,8 @@ def check(source: str) -> list[Finding]:
                     "PL002",
                 )
             )
-        kind = declarations[0][1]
+        # study() is the v5 name of indicator(), so it counts as an indicator declaration
+        kind = "indicator" if declarations[0][1] == "study" else declarations[0][1]
         if kind != "strategy":
             for number, line in enumerate(lines, start=1):
                 if match := STRATEGY_CALL.search(line):
@@ -233,15 +241,36 @@ def check(source: str) -> list[Finding]:
 
     aliases = _imported(source)
     for number, line in enumerate(lines, start=1):
-        for function, arguments, arguments_at in _calls(line):
+        for function, arguments, arguments_at, name_at in _calls(line):
             # a call on an imported library is not in the table, even under a built-in name
             if "." in function and function.split(".", 1)[0] in aliases:
                 continue
+            if function in REMOVED_CALLS and function not in aliases:
+                code, replacement = REMOVED_CALLS[function]
+                errors.append(
+                    Finding(
+                        f"{function}() is not a Pine Script v6 function; use {replacement}",
+                        number,
+                        name_at,
+                        code,
+                    )
+                )
             accepted = _signature(function)
             if accepted is None:
                 continue
             for name, column in _keyword_arguments(arguments, arguments_at):
                 if name in accepted:
+                    continue
+                if name == "transp":
+                    errors.append(
+                        Finding(
+                            f'"{function}" has no transp parameter in Pine Script v6; '
+                            "use color.new() to set the transparency",
+                            number,
+                            column,
+                            "PL014",
+                        )
+                    )
                     continue
                 message = (
                     f'"{function}" has no argument named "{name}"'

@@ -152,3 +152,63 @@ class TestShippedTable:
         assert len(SIGNATURES) == 475
         assert "color" in SIGNATURES["plot"]
         assert SIGNATURES["math.max"] == frozenset()
+
+
+class TestRemovedNames:
+    def test_study_is_flagged_on_the_declaration_line(self) -> None:
+        [finding] = check('//@version=6\nstudy("i")\nplot(close)\n')
+        assert (finding.code, finding.line, finding.column) == ("PL010", 2, 1)
+
+    @pytest.mark.parametrize(
+        ("v5_call", "code"),
+        [
+            ('plot(security(syminfo.tickerid, "D", close))', "PL011"),
+            ("label.new(bar_index, high, tostring(close))", "PL012"),
+            ("plot(iff(close > open, 1, 0))", "PL013"),
+            ("plot(close, color=color.red, transp=80)", "PL014"),
+        ],
+        ids=["security", "tostring", "iff", "transp"],
+    )
+    def test_a_removed_v5_name_is_reported_on_its_line(self, v5_call: str, code: str) -> None:
+        source = f'//@version=6\nindicator("i")\n{v5_call}\n'
+        [finding] = check(source)
+        assert (finding.code, finding.line) == (code, 3)
+
+    @pytest.mark.parametrize(
+        "v6_body",
+        [
+            'indicator("i")\nplot(request.security(syminfo.tickerid, "D", close))',
+            'indicator("i")\nlabel.new(bar_index, high, str.tostring(close))',
+            'indicator("i")\nplot(close > open ? 1 : 0)',
+            'indicator("i")\nplot(close, color=color.new(color.red, 80))',
+            'indicator("i")\nplot(close, color=color.new(color=color.red, transp=80))',
+            'indicator("i")\nsym = input.symbol("AAPL")\nplot(close)',
+        ],
+        ids=[
+            "request.security",
+            "str.tostring",
+            "ternary",
+            "color.new",
+            "color.new transp",
+            "input.symbol",
+        ],
+    )
+    def test_a_valid_v6_form_is_left_alone(self, v6_body: str) -> None:
+        assert check(f"//@version=6\n{v6_body}\n") == []
+
+    def test_a_transp_argument_of_a_function_outside_the_table_is_left_alone(self) -> None:
+        source = (
+            '//@version=6\nindicator("i")\n'
+            "f(float x, int transp) => x + transp\n"
+            "plot(f(close, 10))\n"
+        )
+        assert check(source) == []
+
+    def test_removed_names_inside_comments_and_strings_are_ignored(self) -> None:
+        source = (
+            '//@version=6\nindicator("i")\n'
+            '// study("x") security() tostring() iff() transp=80\n'
+            'string s = "security() tostring() iff() transp=80"\n'
+            "plot(close)\n"
+        )
+        assert check(source) == []
