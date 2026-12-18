@@ -15,7 +15,7 @@ from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCall
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 import agent
-import pine_rules
+import pinescript_expert.pine_rules as pine_rules
 import validation
 from validation import script_errors, status_line
 

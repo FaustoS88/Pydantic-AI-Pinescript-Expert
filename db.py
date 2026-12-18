@@ -17,7 +17,7 @@ import asyncpg
 import pydantic_core
 from openai import AsyncOpenAI
 
-from config import DEFAULT_DATABASE_URL, EMBEDDING_MODEL, configured_key
+from pinescript_expert.config import DEFAULT_DATABASE_URL, EMBEDDING_MODEL, configured_key
 
 logger = logging.getLogger(__name__)
 

@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from config import (
+from .config import (
     CHUNK_OVERLAP,
     CHUNK_SIZE,
     CONTEXTUAL_MODEL,

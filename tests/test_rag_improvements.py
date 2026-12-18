@@ -15,7 +15,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from crawler import split_into_sections
-from rag_utils import (
+from pinescript_expert.rag_utils import (
     RetrievedDoc,
     _cosine_sim,
     hybrid_retrieve,

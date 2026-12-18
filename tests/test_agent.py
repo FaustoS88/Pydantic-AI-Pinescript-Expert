@@ -25,8 +25,8 @@ from agent import (
     retrieve,
     run_agent,
 )
-from config import DEFAULT_MODEL, MODEL_PRESETS, OPENROUTER_DEFAULT_MODEL
-from rag_utils import RetrievedDoc, hybrid_retrieve
+from pinescript_expert.config import DEFAULT_MODEL, MODEL_PRESETS, OPENROUTER_DEFAULT_MODEL
+from pinescript_expert.rag_utils import RetrievedDoc, hybrid_retrieve
 from tests.ragas_eval import generate_answer
 
 # ---------------------------------------------------------------------------

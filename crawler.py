@@ -33,7 +33,8 @@ import pydantic_core
 from bs4 import BeautifulSoup, Tag
 from openai import AsyncOpenAI
 
-from config import (
+from db import create_schema, database_connect, run_migration
+from pinescript_expert.config import (
     CHUNK_OVERLAP,
     CHUNK_SIZE,
     CONTEXTUAL_MODEL,
@@ -42,8 +43,7 @@ from config import (
     OPENROUTER_BASE_URL,
     configured_key,
 )
-from db import create_schema, database_connect, run_migration
-from rag_utils import (
+from pinescript_expert.rag_utils import (
     code_aware_split,
     detect_content_type,
     generate_contextual_prefix,
