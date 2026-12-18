@@ -20,7 +20,7 @@ from pydantic_ai.models.test import TestModel
 
 from agent import Dependencies, pinescript_agent
 from observability import setup_observability
-from rag_utils import RetrievedDoc
+from pinescript_expert.rag_utils import RetrievedDoc
 
 EXTRA_MODULES = (
     "opentelemetry.exporter.otlp.proto.http._common",

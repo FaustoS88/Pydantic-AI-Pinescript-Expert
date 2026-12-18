@@ -13,7 +13,7 @@ from pydantic_ai import AgentRunResult, RunContext
 from pydantic_ai.capabilities import AbstractCapability, WrapRunHandler
 from pydantic_ai.messages import ModelRequest, RetryFeedbackPart, RetryInfo
 
-from pine_rules import check
+from pinescript_expert.pine_rules import check
 
 logger = logging.getLogger(__name__)
 

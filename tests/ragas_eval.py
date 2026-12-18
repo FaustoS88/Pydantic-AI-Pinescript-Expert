@@ -34,7 +34,7 @@ from openai import AsyncOpenAI
 # Make the project root importable when run as `python tests/ragas_eval.py`
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from config import (
+from pinescript_expert.config import (
     DEFAULT_DATABASE_URL,
     EMBEDDING_MODEL,
     LLM_SETTINGS,
@@ -45,7 +45,7 @@ from config import (
     VECTOR_SEARCH_LIMIT,
     configured_key,
 )
-from rag_utils import hybrid_retrieve
+from pinescript_expert.rag_utils import hybrid_retrieve
 
 logging.basicConfig(
     level=logging.INFO,

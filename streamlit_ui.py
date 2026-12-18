@@ -16,8 +16,8 @@ import streamlit as st
 from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, UserPromptPart
 
 from agent import references, run_agent
-from config import configured_key
 from db import database_connect, validate_schema
+from pinescript_expert.config import configured_key
 from validation import status_line
 
 # the agent's steps and errors go to the terminal log

@@ -12,17 +12,19 @@ from pathlib import Path
 
 class TestConfigDefaults:
     def test_default_model(self) -> None:
-        from config import DEFAULT_MODEL
+        from pinescript_expert.config import DEFAULT_MODEL
 
         assert DEFAULT_MODEL == "openai:gpt-6-luna"
 
     def test_settings_have_no_temperature(self) -> None:
-        from config import LLM_SETTINGS
+        from pinescript_expert.config import LLM_SETTINGS
 
         assert LLM_SETTINGS == {"max_tokens": 4000}
 
     def test_temperature_from_the_environment(self, tmp_path: Path) -> None:
-        shutil.copy(Path(__file__).resolve().parent.parent / "config.py", tmp_path)
+        shutil.copy(
+            Path(__file__).resolve().parent.parent / "pinescript_expert" / "config.py", tmp_path
+        )
         result = subprocess.run(
             [sys.executable, "-c", "import config; print(config.LLM_SETTINGS['temperature'])"],
             cwd=tmp_path,
@@ -33,30 +35,30 @@ class TestConfigDefaults:
         assert result.stdout.strip() == "0.2", result.stderr
 
     def test_embedding_model(self) -> None:
-        from config import EMBEDDING_MODEL
+        from pinescript_expert.config import EMBEDDING_MODEL
 
         assert EMBEDDING_MODEL == "text-embedding-3-small"
 
     def test_vector_search_limit(self) -> None:
-        from config import VECTOR_SEARCH_LIMIT
+        from pinescript_expert.config import VECTOR_SEARCH_LIMIT
 
         assert isinstance(VECTOR_SEARCH_LIMIT, int)
         assert VECTOR_SEARCH_LIMIT > 0
 
     def test_openrouter_base_url(self) -> None:
-        from config import OPENROUTER_BASE_URL
+        from pinescript_expert.config import OPENROUTER_BASE_URL
 
         assert "openrouter.ai" in OPENROUTER_BASE_URL
 
     def test_database_url_has_scheme(self) -> None:
-        from config import DEFAULT_DATABASE_URL
+        from pinescript_expert.config import DEFAULT_DATABASE_URL
 
         assert DEFAULT_DATABASE_URL.startswith("postgresql://")
 
 
 class TestModelPresets:
     def test_presets(self) -> None:
-        from config import MODEL_PRESETS
+        from pinescript_expert.config import MODEL_PRESETS
 
         assert MODEL_PRESETS == {
             "default": "openai/gpt-6-luna",
@@ -69,7 +71,9 @@ class TestModelPresets:
 class TestDotenv:
     def test_config_loads_dotenv_itself(self, tmp_path: Path) -> None:
         # the scripts have no load_dotenv() of their own and rely on config's
-        shutil.copy(Path(__file__).resolve().parent.parent / "config.py", tmp_path)
+        shutil.copy(
+            Path(__file__).resolve().parent.parent / "pinescript_expert" / "config.py", tmp_path
+        )
         (tmp_path / ".env").write_text("PINESCRIPT_HYBRID_ALPHA=0.9\n")
         env = {k: v for k, v in os.environ.items() if k != "PINESCRIPT_HYBRID_ALPHA"}
         result = subprocess.run(
@@ -86,7 +90,11 @@ class TestDotenv:
         root = Path(__file__).resolve().parent.parent
         overrides = [
             f"{path.relative_to(root)}:{node.lineno}"
-            for path in [*root.glob("*.py"), *root.glob("tests/*.py")]
+            for path in [
+                *root.glob("*.py"),
+                *root.glob("pinescript_expert/*.py"),
+                *root.glob("tests/*.py"),
+            ]
             for node in ast.walk(ast.parse(path.read_text()))
             if isinstance(node, ast.Call)
             and getattr(node.func, "id", None) == "load_dotenv"

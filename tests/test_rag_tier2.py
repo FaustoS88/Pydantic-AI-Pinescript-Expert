@@ -14,7 +14,11 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from db import DB_MIGRATION, DB_SCHEMA
-from rag_utils import code_aware_split, detect_content_type, generate_contextual_prefix
+from pinescript_expert.rag_utils import (
+    code_aware_split,
+    detect_content_type,
+    generate_contextual_prefix,
+)
 
 # ===========================================================================
 # TestCodeAwareSplit

@@ -40,7 +40,7 @@ async def query(question: str, preset: str | None) -> None:
     from validation import status_line
 
     if preset:
-        from config import MODEL_PRESETS
+        from pinescript_expert.config import MODEL_PRESETS
 
         label = f"{preset} ({MODEL_PRESETS[preset]})" if preset in MODEL_PRESETS else preset
         print(f"Model: {label}")
@@ -91,7 +91,10 @@ async def interactive(preset: str | None) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
-    model_help = "a preset (default, sol, opus, flash; see config.py) or any OpenRouter model ID"
+    model_help = (
+        "a preset (default, astra, opus, flash; see pinescript_expert/config.py) "
+        "or any OpenRouter model ID"
+    )
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     query_parser = commands.add_parser("query", help="answer one question")
@@ -103,7 +106,7 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
 
     if args.command != "check":
-        from config import configured_key
+        from pinescript_expert.config import configured_key
 
         if not configured_key("OPENAI_API_KEY"):
             sys.exit(

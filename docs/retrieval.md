@@ -1,6 +1,6 @@
 # Retrieval
 
-How [`crawler.py`](../crawler.py) builds the index and how the agent searches it. The chunking and the search are in [`rag_utils.py`](../rag_utils.py), the table in [`db.py`](../db.py). The numbers below are the defaults; [`.env.example`](../.env.example) lists the variables that change them.
+How [`crawler.py`](../crawler.py) builds the index and how the agent searches it. The chunking and the search are in [`pinescript_expert/rag_utils.py`](../pinescript_expert/rag_utils.py), the table in [`db.py`](../db.py). The numbers below are the defaults; [`.env.example`](../.env.example) lists the variables that change them.
 
 ## Building the index
 

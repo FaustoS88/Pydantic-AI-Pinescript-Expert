@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from pine_rules import SIGNATURES, Finding, check
+from pinescript_expert.pine_rules import SIGNATURES, Finding, check
 
 STRATEGY = """//@version=6
 strategy("s", overlay=true)

@@ -31,7 +31,11 @@ from openai import AsyncOpenAI
 # Make the project root importable when run as `python tests/new_features_eval.py`
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from config import DEFAULT_DATABASE_URL, OPENROUTER_DEFAULT_MODEL, RERANK_TOP_N
+from pinescript_expert.config import (
+    DEFAULT_DATABASE_URL,
+    OPENROUTER_DEFAULT_MODEL,
+    RERANK_TOP_N,
+)
 from tests.ragas_eval import RESULTS_DIR, SCRIPT_DIR, generate_answer, retrieve_contexts_tier1
 
 TESTSET_PATH = SCRIPT_DIR / "new_features_testset.json"

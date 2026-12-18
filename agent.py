@@ -14,7 +14,9 @@ from pydantic_ai.messages import ToolReturn, ToolReturnPart, UserPromptPart
 from pydantic_ai.models.openrouter import OpenRouterModel
 from pydantic_ai.providers.openrouter import OpenRouterProvider
 
-from config import (
+from db import database_connect
+from observability import setup_observability
+from pinescript_expert.config import (
     DEFAULT_MODEL,
     LLM_SETTINGS,
     MODEL_PRESETS,
@@ -23,9 +25,7 @@ from config import (
     THINKING_EFFORT,
     configured_key,
 )
-from db import database_connect
-from observability import setup_observability
-from rag_utils import hybrid_retrieve
+from pinescript_expert.rag_utils import hybrid_retrieve
 from validation import Repair
 
 logger = logging.getLogger(__name__)

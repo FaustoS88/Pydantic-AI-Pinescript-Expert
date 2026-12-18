@@ -66,7 +66,8 @@ You need Python 3.11 or later, PostgreSQL with the pgvector extension, and an Op
    cp -n .env.example .env   # then add your API keys
    ```
 
-   `pip install .` installs the dependencies only; the scripts run from this folder.
+   `pip install .` installs the `pinescript_expert` package and its dependencies. The scripts
+   run from this folder.
 
 4. **Initialize the database**
 
@@ -104,6 +105,40 @@ Each answer sees the earlier turns. Type `clear` to forget the conversation and 
 ```bash
 python run.py query "How do I calculate RSI in Pine Script?"
 ```
+
+### Python API
+
+The `pinescript_expert` package provides the documentation search and the offline Pine check to
+other Python programs. After `pip install .`, another program can import it:
+
+```python
+import asyncio
+
+from pinescript_expert import check, retrieve
+
+findings = check(
+    """//@version=6
+indicator("EMA")
+plot(ta.ema(close, 20))
+"""
+)
+for finding in findings:
+    print(finding.line, finding.column, finding.code, finding.message)
+
+documents = asyncio.run(retrieve("How does request.security work?", limit=5))
+for document in documents:
+    print(document.title, document.url)
+```
+
+`check` returns `Finding` objects with `message`, `line`, `column` and `code`. It applies the same
+offline rules as the Expert, without a network connection.
+
+`retrieve` is async and runs the same hybrid search as the agent. It returns up to `limit`
+`Document` objects, ordered by relevance, with `url`, `title` and `content`. The search reads
+`DATABASE_URL` and `OPENAI_API_KEY` from the environment. A caller that already has an asyncpg
+pool or an `AsyncOpenAI` client can pass `pool=` or `openai_client=`; `retrieve` leaves those
+open. Resources it opens itself are closed before it returns. The other retrieval settings are
+those in `pinescript_expert/config.py`.
 
 ### Database Inspection
 
@@ -145,11 +180,11 @@ python crawler.py --contextual --clear
 
 ### Key Components
 
+- **`pinescript_expert/`**: the installable package. `check` and `retrieve` are its public API;
+  the package also holds the settings, the offline rules and the hybrid search
 - **`agent.py`**: the Pydantic AI agent, its `retrieve` tool and the model selection
-- **`rag_utils.py`**: chunking and hybrid search
 - **`crawler.py`**: fetches the documentation, splits it into chunks and stores them with their embeddings
 - **`db.py`**: the database schema and connection, plus the commands to set up, inspect and clear it (`python db.py -h`)
-- **`config.py`**: the settings, read from the environment and `.env`, and the model presets
 - **`run.py`**: the `query`, `interactive` and `check` commands
 - **`streamlit_ui.py`**: the web UI
 - **`observability.py`** and **`grafana/`**: the traces and metrics, and the Grafana stack that shows them
@@ -197,7 +232,8 @@ In both tables each answer is one direct call to the model, with the agent's ins
 
 ### Model Presets
 
-Switch between LLM providers using the `--model` flag. Presets are defined in `config.py`:
+Switch between LLM providers using the `--model` flag. Presets are defined in
+`pinescript_expert/config.py`:
 
 | Preset    | Model                       |
 |-----------|-----------------------------|

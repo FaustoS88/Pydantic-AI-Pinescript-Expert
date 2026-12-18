@@ -34,16 +34,24 @@ dependencies = [
 [project.optional-dependencies]
 browser = ["crawl4ai>=0.4.247"]
 # the tests import OpenTelemetry, so dev pulls in the observability extra
-dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.4", "pydantic-ai-pinescript-expert[observability]"]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.23",
+    "ruff>=0.4",
+    "setuptools>=77",
+    "wheel>=0.45",
+    "pydantic-ai-pinescript-expert[observability]",
+]
 observability = ["opentelemetry-sdk>=1.28", "opentelemetry-exporter-otlp-proto-http>=1.28"]
 
 [project.urls]
 Repository = "https://github.com/FaustoS88/Pydantic-AI-Pinescript-Expert"
 
 [tool.setuptools]
-# No package: the scripts run from the cloned folder, so pip installs only the dependencies.
-py-modules = []
-packages = []
+packages = ["pinescript_expert"]
+
+[tool.setuptools.package-data]
+pinescript_expert = ["pine_signatures.json"]
 
 [tool.ruff]
 line-length = 100
