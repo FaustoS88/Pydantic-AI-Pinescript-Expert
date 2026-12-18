@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <a href="#quick-start">Quick Start</a> · <a href="#evaluation">Evaluation</a> · <a href="#usage">Usage</a> · <a href="#retrieval-pipeline">Retrieval</a> · <a href="#tracing">Tracing</a> · <a href="#troubleshooting">Troubleshooting</a>
+  <a href="#quick-start">Quick Start</a> · <a href="#usage">Usage</a> · <a href="#how-it-works">How It Works</a> · <a href="#evaluation">Evaluation</a> · <a href="#configuration">Configuration</a> · <a href="#troubleshooting">Troubleshooting</a>
 </p>
 
 A [Pydantic AI](https://ai.pydantic.dev/) agent that answers questions about Pine Script v6, TradingView's language for indicators and strategies, and writes Pine Script code. It looks up the official documentation, indexed in PostgreSQL with pgvector, through a retrieval tool (RAG).
@@ -30,59 +30,15 @@ A [Pydantic AI](https://ai.pydantic.dev/) agent that answers questions about Pin
 
 ## Features
 
-- Answers and Pine Script code grounded in the v6 documentation, found by hybrid search: vector and full-text results merged by rank fusion, then picked by MMR to leave out near-duplicates
-- Three interfaces: a Streamlit web UI that keeps the chat history between sessions, an interactive shell, and single queries from the command line
-- OpenAI by default, or any OpenRouter model, with presets for common choices
-- Answers evaluated on recent Pine Script features, with and without the documents, and with RAGAS (results below)
-- Optional OpenTelemetry traces of every answer, with a Grafana dashboard of time, tokens and cost
-
-## Evaluation
-
-### New Pine Script features
-
-[`tests/new_features_eval.py`](tests/new_features_eval.py) asks the model 31 questions, each about one feature of the Pine Script release notes from November 2024 to November 2026, five times with the retrieved documents and five times without.
-
-| Right answers | Without documents | With documents |
-|---------------|-------------------|----------------|
-| Round 1 | 21 of 31 | 27 of 31 |
-| Round 2 | 16 of 31 | 29 of 31 |
-| Round 3 | 18 of 31 | 28 of 31 |
-| Round 4 | 19 of 31 | 28 of 31 |
-| Round 5 | 19 of 31 | 27 of 31 |
-| Right in most rounds | 19 of 31 | 28 of 31 |
-| Released in 2024, all rounds | 34 of 35 | 35 of 35 |
-| Released in 2025, all rounds | 39 of 45 | 43 of 45 |
-| Released in 2026, all rounds | 20 of 75 | 61 of 75 |
-
-The columns are close on the features of 2024 and 2025 and differ on those of 2026. The questions come from release notes that the index holds, so the table is about new features, not about Pine Script code in general.
-
-Measured on 2 December 2026 with `python tests/new_features_eval.py --rounds 5`, on an index built with step 5 of the [Quick Start](#quick-start), with the default settings and `gpt-6-luna` as answer model. An answer is right when its script contains the feature, found with a regular expression; no script is compiled.
-
-### RAGAS
-
-[RAGAS](https://docs.ragas.io/) scores the answers to the 40 questions of [`tests/ragas_testset.json`](tests/ragas_testset.json), ten for each category: function lookup, conceptual, code generation and complex multi-concept.
-
-| Retrieval | Faithfulness | Context Relevance | Command |
-|-----------|--------------|-------------------|---------|
-| Vector search, 8 chunks | 0.3979 | 0.8125 | `python tests/ragas_eval.py --retrieval baseline` |
-| Hybrid search, 15 chunks, as in the agent | 0.4211 | 0.8562 | `python tests/ragas_eval.py --retrieval tier1` |
-
-Measured on the same day and index, one run per row, with `gpt-6-luna` as answer model and as judge.
-
-- **Context Relevance** says whether the retrieved chunks are about the question. Hybrid search scores higher in this run.
-- **Faithfulness** is the share of the statements in an answer that the retrieved chunks support. The judge also counts the choices of a script, such as a length or a plot color, and no document states those: with hybrid search the command prints 0.67 for the conceptual questions and 0.30 for code generation. Faithfulness does not measure whether the code is right, and on it the two rows are too close to rank.
-
-In both tables each answer is one direct call to the model, with the agent's instructions and, in all but the column without documents, the retrieved chunks in the message. [`tests/README.md`](tests/README.md) has the steps to rerun them.
-
-## Prerequisites
-
-- **Python 3.11+**
-- **PostgreSQL** with pgvector extension
-- **OpenAI API key** (required for embeddings and default LLM)
-- **OpenRouter API key** (optional, for alternative LLM providers)
-- **Docker** (optional, for running PostgreSQL with pgvector)
+- Answers and Pine Script code grounded in the v6 documentation. Hybrid search combines vector and full-text results by rank fusion, then MMR drops near-duplicates.
+- Three interfaces: a Streamlit web UI that keeps the chat history between sessions, an interactive shell, and single queries from the command line.
+- OpenAI by default, or any OpenRouter model, with presets for common choices.
+- Answers evaluated on recent Pine Script features, with and without the documents, and with RAGAS (results below).
+- Optional OpenTelemetry traces of every answer to Grafana, Logfire or Langfuse Cloud; the Grafana dashboard shows time, tokens and cost.
 
 ## Quick Start
+
+You need Python 3.11 or later, PostgreSQL with the pgvector extension, and an OpenAI API key for embeddings and the default model. An OpenRouter API key is optional, for the other model providers. Docker is optional; the steps below use it to run PostgreSQL.
 
 1. **Clone the repository**
 
@@ -165,7 +121,9 @@ python db.py view 508
 python db.py search "how to use request.security for different timeframes"
 ```
 
-## Retrieval Pipeline
+## How It Works
+
+### Retrieval Pipeline
 
 - **Search**: full-text and vector search with a similarity threshold, merged by rank fusion, then MMR to drop near-duplicates
 - **Chunks**: recursive chunking with overlap, fenced code blocks never split, a header with the context of each chunk, content type and metadata columns
@@ -185,7 +143,7 @@ python crawler.py --clear
 python crawler.py --contextual --clear
 ```
 
-## Key Components
+### Key Components
 
 - **`agent.py`**: the Pydantic AI agent, its `retrieve` tool and the model selection
 - **`rag_utils.py`**: chunking and hybrid search
@@ -197,7 +155,45 @@ python crawler.py --contextual --clear
 - **`observability.py`** and **`grafana/`**: the traces and metrics, and the Grafana stack that shows them
 - **`tests/`**: the offline tests and the two evaluations, described in [`tests/README.md`](tests/README.md)
 
-## Advanced Configuration
+## Evaluation
+
+### New Pine Script features
+
+[`tests/new_features_eval.py`](tests/new_features_eval.py) asks the model 31 questions, each about one feature of the Pine Script release notes from November 2024 to November 2026, five times with the retrieved documents and five times without.
+
+| Right answers | Without documents | With documents |
+|---------------|-------------------|----------------|
+| Round 1 | 21 of 31 | 27 of 31 |
+| Round 2 | 16 of 31 | 29 of 31 |
+| Round 3 | 18 of 31 | 28 of 31 |
+| Round 4 | 19 of 31 | 28 of 31 |
+| Round 5 | 19 of 31 | 27 of 31 |
+| Right in most rounds | 19 of 31 | 28 of 31 |
+| Released in 2024, all rounds | 34 of 35 | 35 of 35 |
+| Released in 2025, all rounds | 39 of 45 | 43 of 45 |
+| Released in 2026, all rounds | 20 of 75 | 61 of 75 |
+
+The columns are close on the features of 2024 and 2025 and differ on those of 2026. The questions come from release notes that the index holds, so the table is about new features, not about Pine Script code in general.
+
+Measured on 2 December 2026 with `python tests/new_features_eval.py --rounds 5`, on an index built with step 5 of the [Quick Start](#quick-start), with the default settings and `gpt-6-luna` as answer model. An answer is right when its script contains the feature, found with a regular expression; no script is compiled.
+
+### RAGAS
+
+[RAGAS](https://docs.ragas.io/) scores the answers to the 40 questions of [`tests/ragas_testset.json`](tests/ragas_testset.json), ten for each category: function lookup, conceptual, code generation and complex multi-concept.
+
+| Retrieval | Faithfulness | Context Relevance | Command |
+|-----------|--------------|-------------------|---------|
+| Vector search, 8 chunks | 0.3979 | 0.8125 | `python tests/ragas_eval.py --retrieval baseline` |
+| Hybrid search, 15 chunks, as in the agent | 0.4211 | 0.8562 | `python tests/ragas_eval.py --retrieval tier1` |
+
+Measured on the same day and index, one run per row, with `gpt-6-luna` as answer model and as judge.
+
+- **Context Relevance** says whether the retrieved chunks are about the question. Hybrid search scores higher in this run.
+- **Faithfulness** is the share of the statements in an answer that the retrieved chunks support. The judge also counts the choices of a script, such as a length or a plot color, and no document states those: with hybrid search the command prints 0.67 for the conceptual questions and 0.30 for code generation. Faithfulness does not measure whether the code is right, and on it the two rows are too close to rank.
+
+In both tables each answer is one direct call to the model, with the agent's instructions and, in all but the column without documents, the retrieved chunks in the message. [`tests/README.md`](tests/README.md) has the steps to rerun them.
+
+## Configuration
 
 ### Model Presets
 
@@ -248,13 +244,15 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 python run.py query "How do I 
 
 The compose file starts [`grafana/otel-lgtm`](https://github.com/grafana/docker-otel-lgtm), a development image with the OpenTelemetry Collector, Tempo, Prometheus and Grafana. Grafana opens at http://localhost:3000 on the PineScript Expert dashboard. Tempo computes the dashboard's panels from the traces: the duration of each step, the input and output tokens and the estimated cost. A table lists the answers and opens the trace of each one. Prometheus also receives the token and cost metrics, as the histograms `gen_ai_client_token_usage` and `operation_cost`.
 
-<img src="assets/grafana-dashboard.png" alt="Grafana dashboard of the Expert: duration per step, input and output tokens, estimated cost and the list of answers" width="800">
-
 #### Logfire and Langfuse Cloud
 
 `OBSERVABILITY_OTLP_TRACES_ENDPOINT` adds one more destination for those spans, over OTLP/HTTP, and takes the full traces URL. `OBSERVABILITY_OTLP_TRACES_HEADERS` is optional and uses OpenTelemetry's comma-separated `key=value` header syntax. The second destination receives traces only, not metrics; Grafana, when set, keeps both. It works with or without `OTEL_EXPORTER_OTLP_ENDPOINT`: with both set, every span goes to both, while with only the new endpoint the Expert still traces and answers. `OTEL_EXPORTER_OTLP_HEADERS` and `OTEL_EXPORTER_OTLP_TRACES_HEADERS` stay on the Grafana path.
 
 The examples need no Logfire or Langfuse SDK. They set `OTEL_SERVICE_NAME=pinescript-expert`; with Grafana also configured, its dashboard is filtered on that service.
+
+The trace of one answer shows the agent run, its two model requests and the `retrieve` step. This is how it looks in Langfuse Cloud:
+
+<img src="assets/langfuse-trace.png" alt="Langfuse Cloud trace of one answer: the agent run, two chat spans and the retrieve step, with their durations, tokens and cost" width="900">
 
 For Logfire (US region; for the EU, use `https://logfire-eu.pydantic.dev/v1/traces`):
 
