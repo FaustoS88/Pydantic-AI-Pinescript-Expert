@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from pinescript_expert.pine_rules import SIGNATURES, Finding, check
@@ -212,3 +214,26 @@ class TestRemovedNames:
             "plot(close)\n"
         )
         assert check(source) == []
+
+
+class TestLongLines:
+    @pytest.mark.parametrize(
+        "line",
+        ["a." * 30_000, "ta.sma(" * 8_500, "f(" * 20_000 + ")" * 20_000],
+        ids=["dotted name", "open calls", "nested calls"],
+    )
+    def test_a_line_of_sixty_thousand_characters_takes_seconds_at_most(self, line: str) -> None:
+        started = time.perf_counter()
+        check(line)
+        assert time.perf_counter() - started < 3
+
+    def test_a_very_long_name_is_shortened_in_the_message(self) -> None:
+        [finding] = pl009(f'indicator("i")\nx = array.new<{"a" * 5_000}>(foo=1)\n')
+        assert finding.message.startswith('"array.new<aaa') and len(finding.message) < 120
+
+    def test_keywords_belong_to_the_call_that_holds_them(self) -> None:
+        source = 'indicator("i")\nplot(ta.sma(close, foo=1), [bar=2], baz=3)\n'
+        assert [(f.column, f.message) for f in pl009(source)] == [
+            (20, '"ta.sma" has no argument named "foo"'),
+            (37, '"plot" has no argument named "baz"'),
+        ]
