@@ -249,13 +249,14 @@ def check(source: str) -> list[Finding]:
             accepted = _signature(function)
             if accepted is None:
                 continue
+            shown = function if len(function) <= 80 else f"{function[:79]}…"
             for name, column in keywords:
                 if name in accepted:
                     continue
                 if name == "transp":
                     errors.append(
                         Finding(
-                            f'"{function}" has no transp parameter in Pine Script v6; '
+                            f'"{shown}" has no transp parameter in Pine Script v6; '
                             "use color.new() to set the transparency",
                             number,
                             column,
@@ -264,9 +265,9 @@ def check(source: str) -> list[Finding]:
                     )
                     continue
                 message = (
-                    f'"{function}" has no argument named "{name}"'
+                    f'"{shown}" has no argument named "{name}"'
                     if accepted
-                    else f'"{function}" takes no keyword argument'
+                    else f'"{shown}" takes no keyword argument'
                 )
                 errors.append(Finding(message, number, column, "PL009"))
 

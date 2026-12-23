@@ -227,6 +227,10 @@ class TestLongLines:
         check(line)
         assert time.perf_counter() - started < 3
 
+    def test_a_very_long_name_is_shortened_in_the_message(self) -> None:
+        [finding] = pl009(f'indicator("i")\nx = array.new<{"a" * 5_000}>(foo=1)\n')
+        assert finding.message.startswith('"array.new<aaa') and len(finding.message) < 120
+
     def test_keywords_belong_to_the_call_that_holds_them(self) -> None:
         source = 'indicator("i")\nplot(ta.sma(close, foo=1), [bar=2], baz=3)\n'
         assert [(f.column, f.message) for f in pl009(source)] == [
