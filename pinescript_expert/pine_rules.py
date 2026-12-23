@@ -27,7 +27,10 @@ LOCAL_OUTPUT = re.compile(
     r"^[ \t]+(plot|plotshape|plotchar|plotcandle|plotbar|plotarrow"
     r"|hline|fill|bgcolor|barcolor)[ \t]*\("
 )
-CALL_START = re.compile(r"\b([a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)*)(?:[ \t]*<([^<>()]*)>)?[ \t]*\(")
+# a dotted name without a bracket matches too: it is read once, not again from each part
+CALL_START = re.compile(
+    r"\b([a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)*)(?:(?:[ \t]*<([^<>()]*)>)?[ \t]*(\())?"
+)
 KEYWORD_ARG = re.compile(r"\b([a-zA-Z_]\w*)[ \t]*=(?![=>])")
 GENERIC = re.compile(r"^(?P<base>[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)<(?P<args>[^<>]*)>$")
 IMPORT = re.compile(
@@ -95,39 +98,27 @@ def _clean(source: str) -> list[str]:
 
 
 def _calls(line: str):
-    """Yield (name, arguments, first argument offset, name offset) for each call."""
-    for match in CALL_START.finditer(line):
-        depth = 1
-        index = match.end()
-        while index < len(line) and depth:
-            if line[index] == "(":
-                depth += 1
-            elif line[index] == ")":
-                depth -= 1
-            index += 1
-        if depth:
-            continue
-        base, generic = match.group(1), match.group(2)
-        name = f"{base}<{generic}>" if generic is not None else base
-        yield name, line[match.end() : index - 1], match.end(), match.start(1) + 1
-
-
-def _keyword_arguments(arguments: str, start: int):
-    """Yield (name, column) for the keyword arguments at the top level of a call."""
-    depth = 0
+    """Yield (name, column, [(keyword, column), ...]) for each call that closes on this line."""
+    names = {match.end(): match for match in CALL_START.finditer(line) if match.group(3)}
+    opened: list[tuple[str, int, list[tuple[str, int]]] | None] = []
     index = 0
-    while index < len(arguments):
-        char = arguments[index]
-        if char in "([{":
-            depth += 1
-        elif char in ")]}":
-            depth = max(0, depth - 1)
-        elif depth == 0:
-            match = KEYWORD_ARG.match(arguments, index)
+    while index < len(line):
+        char = line[index]
+        if char in BRACKETS:
+            match = names.get(index + 1)
+            call = None
             if match:
-                yield match.group(1), start + index + 1
-                index = match.end()
-                continue
+                base, generic = match.group(1), match.group(2)
+                name = f"{base}<{generic}>" if generic is not None else base
+                call = (name, match.start(1) + 1, [])
+            opened.append(call)
+        elif char in BRACKETS.values():
+            if opened and (call := opened.pop()):
+                yield call
+        elif opened and opened[-1] and (match := KEYWORD_ARG.match(line, index)):
+            opened[-1][2].append((match.group(1), index + 1))
+            index = match.end()
+            continue
         index += 1
 
 
@@ -241,7 +232,7 @@ def check(source: str) -> list[Finding]:
 
     aliases = _imported(source)
     for number, line in enumerate(lines, start=1):
-        for function, arguments, arguments_at, name_at in _calls(line):
+        for function, name_at, keywords in _calls(line):
             # a call on an imported library is not in the table, even under a built-in name
             if "." in function and function.split(".", 1)[0] in aliases:
                 continue
@@ -258,7 +249,7 @@ def check(source: str) -> list[Finding]:
             accepted = _signature(function)
             if accepted is None:
                 continue
-            for name, column in _keyword_arguments(arguments, arguments_at):
+            for name, column in keywords:
                 if name in accepted:
                     continue
                 if name == "transp":
