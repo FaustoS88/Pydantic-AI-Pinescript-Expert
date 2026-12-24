@@ -34,7 +34,7 @@ A [Pydantic AI](https://ai.pydantic.dev/) agent that answers questions about Pin
 - Three interfaces: a Streamlit web UI that keeps the chat history between sessions, an interactive shell, and single queries from the command line.
 - OpenAI by default, or any OpenRouter model, with presets for common choices.
 - Answers evaluated on recent Pine Script features, with and without the documents, and with RAGAS (results below).
-- Optional OpenTelemetry traces of every answer to Grafana, Logfire or Langfuse Cloud; the Grafana dashboard shows time, tokens and cost.
+- Optional traces of every answer in Logfire or Langfuse, with time, tokens and cost.
 
 ## Quick Start
 
@@ -187,7 +187,7 @@ python crawler.py --contextual --clear
 - **`db.py`**: the database schema and connection, plus the commands to set up, inspect and clear it (`python db.py -h`)
 - **`run.py`**: the `query`, `interactive` and `check` commands
 - **`streamlit_ui.py`**: the web UI
-- **`observability.py`** and **`grafana/`**: the traces and metrics, and the Grafana stack that shows them
+- **`observability.py`**: the traces and metrics
 - **`tests/`**: the offline tests and the two evaluations, described in [`tests/README.md`](tests/README.md)
 
 ## Evaluation
@@ -263,56 +263,17 @@ Every variable, with its default and what it does, is in [`.env.example`](.env.e
 
 ### Tracing
 
-The Expert can send a trace of every answer over OTLP: the agent run, each model request with its tokens and cost, and each `retrieve` call, with the time each step took. Tracing stays off until one of the OTLP endpoints below is set. The tracing setup uses the `observability` extra:
+The Expert can send a trace of every answer to [Logfire](https://pydantic.dev/logfire) or [Langfuse](https://langfuse.com): the agent run, each model request with its tokens and cost, and each documentation search. Tracing is off until an endpoint is set.
 
 ```bash
 pip install ".[observability]"
 ```
 
-#### Grafana
-
-`OTEL_EXPORTER_OTLP_ENDPOINT` sends traces and metrics to Grafana:
-
-```bash
-docker compose -f grafana/compose.yaml up -d
-OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 python run.py query "How do I plot a moving average?"
-```
-
-The compose file starts [`grafana/otel-lgtm`](https://github.com/grafana/docker-otel-lgtm), a development image with the OpenTelemetry Collector, Tempo, Prometheus and Grafana. Grafana opens at http://localhost:3000 on the PineScript Expert dashboard. Tempo computes the dashboard's panels from the traces: the duration of each step, the input and output tokens and the estimated cost. A table lists the answers and opens the trace of each one. Prometheus also receives the token and cost metrics, as the histograms `gen_ai_client_token_usage` and `operation_cost`.
-
-#### Logfire and Langfuse Cloud
-
-`OBSERVABILITY_OTLP_TRACES_ENDPOINT` adds one more destination for those spans, over OTLP/HTTP, and takes the full traces URL. `OBSERVABILITY_OTLP_TRACES_HEADERS` is optional and uses OpenTelemetry's comma-separated `key=value` header syntax. The second destination receives traces only, not metrics; Grafana, when set, keeps both. It works with or without `OTEL_EXPORTER_OTLP_ENDPOINT`: with both set, every span goes to both, while with only the new endpoint the Expert still traces and answers. `OTEL_EXPORTER_OTLP_HEADERS` and `OTEL_EXPORTER_OTLP_TRACES_HEADERS` stay on the Grafana path.
-
-The examples need no Logfire or Langfuse SDK. They set `OTEL_SERVICE_NAME=pinescript-expert`; with Grafana also configured, its dashboard is filtered on that service.
-
-The trace of one answer shows the agent run, its two model requests and the `retrieve` step. This is how it looks in Langfuse Cloud:
+[`.env.example`](.env.example) has a recipe for each service: in your `.env`, uncomment the two settings of one and fill in the placeholders. Any other OTLP/HTTP collector works with `OTEL_EXPORTER_OTLP_ENDPOINT`, which also gets the metrics.
 
 <img src="assets/langfuse-trace.png" alt="Langfuse Cloud trace of one answer: the agent run, two chat spans and the retrieve step, with their durations, tokens and cost" width="900">
 
-For Logfire (US region; for the EU, use `https://logfire-eu.pydantic.dev/v1/traces`):
-
-```bash
-OTEL_SERVICE_NAME=pinescript-expert \
-OBSERVABILITY_OTLP_TRACES_ENDPOINT=https://logfire-us.pydantic.dev/v1/traces \
-OBSERVABILITY_OTLP_TRACES_HEADERS="Authorization=<your write token>" \
-python run.py query "How do I plot a moving average?"
-```
-
-For Langfuse Cloud in the EU (for the US, use `https://us.cloud.langfuse.com/api/public/otel/v1/traces`):
-
-```bash
-OTEL_SERVICE_NAME=pinescript-expert \
-OBSERVABILITY_OTLP_TRACES_ENDPOINT=https://cloud.langfuse.com/api/public/otel/v1/traces \
-OBSERVABILITY_OTLP_TRACES_HEADERS="Authorization=Bearer <your secret key>,langfuse-project-id=<your project ID>,x-langfuse-ingestion-version=4" \
-python run.py query "How do I plot a moving average?"
-```
-
-The [Logfire OTLP guide](https://pydantic.dev/docs/logfire/guides/alternative-clients/) and the [Langfuse OTLP guide](https://langfuse.com/integrations/native/opentelemetry) document the headers and the other regional endpoints. Logfire and Langfuse both accept OTLP/HTTP with protocol buffers; the `x-langfuse-ingestion-version=4` header enables real-time ingestion.
-
-To check the export, run one question and open its trace in the destination you configured: the Grafana dashboard lists the answers and opens them in Tempo; in Logfire, use the project's Live view; in Langfuse, open Traces. With both `OTEL_EXPORTER_OTLP_ENDPOINT` and the second endpoint set, the same trace ID appears in both destinations.
-
-The traces hold the questions, the answers and the retrieved documentation, and go only to the OTLP endpoints set in the environment. The cost comes from the prices Pydantic AI knows: for a model without one, that panel stays empty. Pydantic AI does not trace the embedding of each search, so its time falls inside the `retrieve` step and its tokens and cost are not counted. The Grafana stack keeps its data in the container, and it goes away with `docker compose -f grafana/compose.yaml down`.
+The traces hold the questions, the answers and the retrieved documentation, and go only to the endpoints you set.
 
 ## Troubleshooting
 
