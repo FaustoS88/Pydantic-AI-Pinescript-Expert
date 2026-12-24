@@ -160,15 +160,22 @@ def _defined(text: str) -> set[str]:
 
 def _after_a_dot(lines: list[str], number: int, column: int) -> bool:
     """Whether the name at this place belongs to the value before it, which can end a line above."""
-    before = lines[number - 1][: column - 1].rstrip(" \t")
-    while not before and number > 1:
+    line, end = lines[number - 1], column - 1
+    while True:
+        while end and line[end - 1] in " \t":
+            end -= 1
+        if end or number == 1:
+            break
         number -= 1
-        before = lines[number - 1].rstrip(" \t")
-    if not before.endswith("."):
+        line = lines[number - 1]
+        end = len(line)
+    if not end or line[end - 1] != ".":
         return False
     # the dot of a number such as 1. is not one
-    name = before[:-1].rstrip("0123456789")
-    return name == before[:-1] or name[-1:].isalpha() or name[-1:] == "_"
+    start = end - 1
+    while start and line[start - 1] in "0123456789":
+        start -= 1
+    return start == end - 1 or line[start - 1 : start].isalpha() or line[start - 1 : start] == "_"
 
 
 def _signature(name: str) -> frozenset[str] | None:
