@@ -2,8 +2,8 @@
 
 They catch a missing or repeated declaration, strategy calls outside a strategy,
 output calls inside a local block, unbalanced brackets, and argument names that
-the function does not take, read from pine_signatures.json, and v5 names that v6
-does not have. Nothing goes on the network.
+the function does not take, read from pine_signatures.json, and names of older
+versions that v6 does not have. Nothing goes on the network.
 """
 
 from __future__ import annotations
@@ -38,13 +38,25 @@ IMPORT = re.compile(
     re.MULTILINE,
 )
 BRACKETS = {"(": ")", "[": "]", "{": "}"}
-# v5 calls that Pine Script v6 does not have: the code of the rule and the replacement to suggest
+# v4 calls that Pine Script v6 does not have: the code of the rule and the replacement to suggest
 REMOVED_CALLS = {
     "study": ("PL010", "indicator()"),
     "security": ("PL011", "request.security()"),
     "tostring": ("PL012", "str.tostring()"),
     "iff": ("PL013", "the ternary operator"),
 }
+# v4 names that moved into a namespace, such as sma() to ta.sma(); max() and min() went to math.
+# range() is left out: in a script of today it is a loop written as in Python, not ta.range()
+RENAMED_CALLS = {
+    name.partition(".")[2]: name
+    for namespace in ("ticker", "request", "ta", "math")
+    for name in SIGNATURES
+    if name.startswith(f"{namespace}.") and name not in ("ticker.new", "ta.range")
+} | {"tickerid": "ticker.new", "tonumber": "str.tonumber"}
+DEFINITION = re.compile(r"^(?:(?:export|method)[ \t]+)*([A-Za-z_]\w*)[ \t]*\(", re.MULTILINE)
+ARROW = re.compile(r"[ \t\n]*=>")
+# a one-line string can go on in the indented lines that follow, up to its closing quote
+WRAPPED = {quote: re.compile(rf"(?:\n[ \t][^{quote}\n]*)+{quote}") for quote in "\"'"}
 
 
 @dataclass(frozen=True)
@@ -61,13 +73,17 @@ def _clean(source: str) -> list[str]:
     """Blank out comments and string literals, keeping every line and column in place."""
     out: list[str] = []
     quote = ""
+    wrapped_to = 0  # up to here the string is known to go on
     i = 0
     while i < len(source):
         char = source[i]
         if char == "\n":
-            # a one-line string ends with its line, a triple-quoted one goes on
-            if len(quote) == 1:
-                quote = ""
+            # a one-line string ends with its line unless it is wrapped, a triple-quoted one goes on
+            if len(quote) == 1 and i >= wrapped_to:
+                if wrapped := WRAPPED[quote].match(source, i):
+                    wrapped_to = wrapped.end()
+                else:
+                    quote = ""
             out.append(char)
         elif quote:
             if char == "\\" and source[i + 1 : i + 2] not in ("", "\n"):
@@ -125,6 +141,34 @@ def _calls(line: str):
 def _imported(source: str) -> set[str]:
     """The namespaces the script binds with its import statements."""
     return {alias or library for library, alias in IMPORT.findall(source)}
+
+
+def _defined(text: str) -> set[str]:
+    """The functions the script defines itself, whose names can be the ones of older versions."""
+    starts = {match.end() - 1: match.group(1) for match in DEFINITION.finditer(text)}
+    names: set[str] = set()
+    opened: list[int] = []
+    for index, char in enumerate(text):
+        if char in BRACKETS:
+            opened.append(index)
+        elif char in BRACKETS.values() and opened:
+            name = starts.get(opened.pop())
+            if name and ARROW.match(text, index + 1):
+                names.add(name)
+    return names
+
+
+def _after_a_dot(lines: list[str], number: int, column: int) -> bool:
+    """Whether the name at this place belongs to the value before it, which can end a line above."""
+    before = lines[number - 1][: column - 1].rstrip(" \t")
+    while not before and number > 1:
+        number -= 1
+        before = lines[number - 1].rstrip(" \t")
+    if not before.endswith("."):
+        return False
+    # the dot of a number such as 1. is not one
+    name = before[:-1].rstrip("0123456789")
+    return name == before[:-1] or name[-1:].isalpha() or name[-1:] == "_"
 
 
 def _signature(name: str) -> frozenset[str] | None:
@@ -199,7 +243,7 @@ def check(source: str) -> list[Finding]:
                     "PL002",
                 )
             )
-        # study() is the v5 name of indicator(), so it counts as an indicator declaration
+        # study() is the v4 name of indicator(), so it counts as an indicator declaration
         kind = "indicator" if declarations[0][1] == "study" else declarations[0][1]
         if kind != "strategy":
             for number, line in enumerate(lines, start=1):
@@ -231,13 +275,18 @@ def check(source: str) -> list[Finding]:
         depth = max(0, depth + opened)
 
     aliases = _imported(source)
+    own = aliases | _defined("\n".join(lines))
     for number, line in enumerate(lines, start=1):
         for function, name_at, keywords in _calls(line):
             # a call on an imported library is not in the table, even under a built-in name
             if "." in function and function.split(".", 1)[0] in aliases:
                 continue
-            if function in REMOVED_CALLS and function not in aliases:
-                code, replacement = REMOVED_CALLS[function]
+            old = REMOVED_CALLS.get(function)
+            if old is None and function in RENAMED_CALLS:
+                old = ("PL015", f"{RENAMED_CALLS[function]}()")
+            # after a dot it is a method, as in prices.copy().max()
+            if old and function not in own and not _after_a_dot(lines, number, name_at):
+                code, replacement = old
                 errors.append(
                     Finding(
                         f"{function}() is not a Pine Script v6 function; use {replacement}",
