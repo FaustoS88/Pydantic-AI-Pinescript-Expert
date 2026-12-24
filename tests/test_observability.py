@@ -190,9 +190,9 @@ async def test_only_the_trace_endpoint_exports_the_answer_without_metrics(
 
 @pytest.mark.asyncio
 async def test_both_endpoints_receive_the_same_spans(monkeypatch: pytest.MonkeyPatch) -> None:
-    grafana_endpoint = "http://localhost:4318"
+    standard_endpoint = "http://localhost:4318"
     extra_endpoint = "https://traces.example.test/v1/traces"
-    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", grafana_endpoint)
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", standard_endpoint)
     monkeypatch.setenv("OBSERVABILITY_OTLP_TRACES_ENDPOINT", extra_endpoint)
     monkeypatch.setenv(
         "OBSERVABILITY_OTLP_TRACES_HEADERS",
@@ -215,9 +215,9 @@ async def test_both_endpoints_receive_the_same_spans(monkeypatch: pytest.MonkeyP
     provider.force_flush()
 
     assert len(created) == 2
-    grafana, grafana_kwargs = created[0]
+    standard, standard_kwargs = created[0]
     extra, extra_kwargs = created[1]
-    assert grafana_kwargs == {}
+    assert standard_kwargs == {}
     assert extra_kwargs == {
         "endpoint": extra_endpoint,
         "headers": {
@@ -225,12 +225,12 @@ async def test_both_endpoints_receive_the_same_spans(monkeypatch: pytest.MonkeyP
             "langfuse-project-id": "project-id",
         },
     }
-    assert _span_payloads(grafana) == _span_payloads(extra)
-    names = _span_names(grafana)
+    assert _span_payloads(standard) == _span_payloads(extra)
+    names = _span_names(standard)
     assert "invoke_agent pinescript_agent" in names
     assert "chat test" in names
     assert "execute_tool retrieve" in names
-    assert len({span.context.trace_id for span in grafana.get_finished_spans()}) == 1
+    assert len({span.context.trace_id for span in standard.get_finished_spans()}) == 1
     assert _token_types(metrics) == {"input", "output"}
     provider.shutdown()
 
@@ -246,22 +246,22 @@ async def test_extra_headers_are_not_mixed_with_the_standard_otlp_headers(
         "OBSERVABILITY_OTLP_TRACES_HEADERS",
         "Authorization=Bearer trace-token,langfuse-project-id=project-id",
     )
-    monkeypatch.setenv("OTEL_EXPORTER_OTLP_HEADERS", "Authorization=Bearer grafana-token")
-    monkeypatch.setenv("OTEL_EXPORTER_OTLP_TRACES_HEADERS", "x-grafana=yes")
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_HEADERS", "Authorization=Bearer standard-token")
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_TRACES_HEADERS", "x-standard=yes")
     monkeypatch.setenv("NO_PROXY", "127.0.0.1,localhost")
     monkeypatch.setenv("no_proxy", "127.0.0.1,localhost")
 
     provider = setup_observability()
     assert provider is not None
-    assert os.environ["OTEL_EXPORTER_OTLP_HEADERS"] == "Authorization=Bearer grafana-token"
-    assert os.environ["OTEL_EXPORTER_OTLP_TRACES_HEADERS"] == "x-grafana=yes"
+    assert os.environ["OTEL_EXPORTER_OTLP_HEADERS"] == "Authorization=Bearer standard-token"
+    assert os.environ["OTEL_EXPORTER_OTLP_TRACES_HEADERS"] == "x-standard=yes"
     await _answer()
     provider.force_flush()
 
     assert len(received) == 1
     assert received[0]["authorization"] == "Bearer trace-token"
     assert received[0]["langfuse-project-id"] == "project-id"
-    assert "x-grafana" not in received[0]
+    assert "x-standard" not in received[0]
     provider.shutdown()
 
 
@@ -273,8 +273,8 @@ async def test_extra_headers_are_optional_and_do_not_fall_back_to_standard_heade
     endpoint, received = local_trace_destination
     monkeypatch.setenv("OBSERVABILITY_OTLP_TRACES_ENDPOINT", endpoint)
     monkeypatch.delenv("OBSERVABILITY_OTLP_TRACES_HEADERS", raising=False)
-    monkeypatch.setenv("OTEL_EXPORTER_OTLP_HEADERS", "Authorization=Bearer grafana-token")
-    monkeypatch.setenv("OTEL_EXPORTER_OTLP_TRACES_HEADERS", "x-grafana=yes")
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_HEADERS", "Authorization=Bearer standard-token")
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_TRACES_HEADERS", "x-standard=yes")
     monkeypatch.setenv("NO_PROXY", "127.0.0.1,localhost")
     monkeypatch.setenv("no_proxy", "127.0.0.1,localhost")
 
@@ -285,7 +285,7 @@ async def test_extra_headers_are_optional_and_do_not_fall_back_to_standard_heade
 
     assert len(received) == 1
     assert "authorization" not in received[0]
-    assert "x-grafana" not in received[0]
+    assert "x-standard" not in received[0]
     provider.shutdown()
 
 
@@ -296,7 +296,7 @@ async def test_standard_headers_still_reach_the_first_exporter_with_both_endpoin
 ) -> None:
     endpoint, received = local_trace_destination
     monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", endpoint.removesuffix("/v1/traces"))
-    monkeypatch.setenv("OTEL_EXPORTER_OTLP_HEADERS", "Authorization=Bearer grafana-token")
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_HEADERS", "Authorization=Bearer standard-token")
     monkeypatch.setenv("OBSERVABILITY_OTLP_TRACES_ENDPOINT", endpoint)
     monkeypatch.setenv(
         "OBSERVABILITY_OTLP_TRACES_HEADERS",
@@ -315,20 +315,20 @@ async def test_standard_headers_still_reach_the_first_exporter_with_both_endpoin
 
     assert len(received) == 2
     by_authorization = {headers["authorization"]: headers for headers in received}
-    assert set(by_authorization) == {"Bearer grafana-token", "Bearer trace-token"}
-    assert "langfuse-project-id" not in by_authorization["Bearer grafana-token"]
+    assert set(by_authorization) == {"Bearer standard-token", "Bearer trace-token"}
+    assert "langfuse-project-id" not in by_authorization["Bearer standard-token"]
     assert by_authorization["Bearer trace-token"]["langfuse-project-id"] == "project-id"
     provider.shutdown()
 
 
 @pytest.mark.asyncio
-async def test_an_invalid_trace_endpoint_does_not_stop_the_answer_or_grafana_export(
+async def test_an_invalid_trace_endpoint_does_not_stop_the_answer_or_the_standard_export(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://localhost:4318")
     monkeypatch.setenv("OBSERVABILITY_OTLP_TRACES_ENDPOINT", "not-a-url")
     real_span_exporter = trace_exporter.OTLPSpanExporter
-    grafana = InMemorySpanExporter()
+    standard = InMemorySpanExporter()
     export_attempts: list[int] = []
 
     class RecordingSpanExporter(real_span_exporter):
@@ -339,7 +339,7 @@ async def test_an_invalid_trace_endpoint_does_not_stop_the_answer_or_grafana_exp
     def make_span_exporter(**kwargs: object) -> object:
         if kwargs.get("endpoint") == "not-a-url":
             return RecordingSpanExporter(**kwargs)
-        return grafana
+        return standard
 
     monkeypatch.setattr(trace_exporter, "OTLPSpanExporter", make_span_exporter)
     monkeypatch.setattr(
@@ -351,7 +351,7 @@ async def test_an_invalid_trace_endpoint_does_not_stop_the_answer_or_grafana_exp
     await _answer()
     provider.force_flush()
 
-    names = _span_names(grafana)
+    names = _span_names(standard)
     assert "invoke_agent pinescript_agent" in names
     assert "chat test" in names
     assert "execute_tool retrieve" in names
@@ -360,7 +360,7 @@ async def test_an_invalid_trace_endpoint_does_not_stop_the_answer_or_grafana_exp
 
 
 @pytest.mark.asyncio
-async def test_an_unreachable_trace_endpoint_does_not_stop_the_answer_or_grafana_export(
+async def test_an_unreachable_trace_endpoint_does_not_stop_the_answer_or_the_standard_export(
     monkeypatch: pytest.MonkeyPatch,
     unreachable_trace_endpoint: str,
 ) -> None:
@@ -370,7 +370,7 @@ async def test_an_unreachable_trace_endpoint_does_not_stop_the_answer_or_grafana
     monkeypatch.setenv("NO_PROXY", "127.0.0.1,localhost")
     monkeypatch.setenv("no_proxy", "127.0.0.1,localhost")
     real_span_exporter = trace_exporter.OTLPSpanExporter
-    grafana = InMemorySpanExporter()
+    standard = InMemorySpanExporter()
     export_attempts: list[int] = []
 
     class RecordingSpanExporter(real_span_exporter):
@@ -381,7 +381,7 @@ async def test_an_unreachable_trace_endpoint_does_not_stop_the_answer_or_grafana
     def make_span_exporter(**kwargs: object) -> object:
         if kwargs.get("endpoint") == unreachable_trace_endpoint:
             return RecordingSpanExporter(**kwargs)
-        return grafana
+        return standard
 
     monkeypatch.setattr(trace_exporter, "OTLPSpanExporter", make_span_exporter)
     monkeypatch.setattr(
@@ -393,7 +393,7 @@ async def test_an_unreachable_trace_endpoint_does_not_stop_the_answer_or_grafana
     await _answer()
     provider.force_flush()
 
-    names = _span_names(grafana)
+    names = _span_names(standard)
     assert "invoke_agent pinescript_agent" in names
     assert "chat test" in names
     assert "execute_tool retrieve" in names

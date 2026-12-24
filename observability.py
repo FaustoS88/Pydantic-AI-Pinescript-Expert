@@ -20,9 +20,9 @@ def setup_observability() -> TracerProvider | None:
     returns None: then nothing is imported from the optional `observability` extra
     and nothing is exported.
     """
-    grafana_endpoint = os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT")
+    standard_endpoint = os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT")
     extra_endpoint = os.getenv("OBSERVABILITY_OTLP_TRACES_ENDPOINT")
-    if not grafana_endpoint and not extra_endpoint:
+    if not standard_endpoint and not extra_endpoint:
         return None
 
     from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
@@ -44,7 +44,7 @@ def setup_observability() -> TracerProvider | None:
     )
     # The tracer provider flushes at exit, so a single question from run.py still gets exported
     tracer_provider = TracerProvider(resource=resource)
-    if grafana_endpoint:
+    if standard_endpoint:
         tracer_provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
     if extra_endpoint:
         headers = parse_env_headers(
@@ -66,7 +66,7 @@ def setup_observability() -> TracerProvider | None:
             os.environ.update(standard_headers)
         tracer_provider.add_span_processor(BatchSpanProcessor(extra_exporter))
 
-    if grafana_endpoint:
+    if standard_endpoint:
         meter_provider = MeterProvider(
             resource=resource,
             metric_readers=[PeriodicExportingMetricReader(OTLPMetricExporter())],
