@@ -162,7 +162,7 @@ class TestRemovedNames:
         assert (finding.code, finding.line, finding.column) == ("PL010", 2, 1)
 
     @pytest.mark.parametrize(
-        ("v5_call", "code"),
+        ("old_call", "code"),
         [
             ('plot(security(syminfo.tickerid, "D", close))', "PL011"),
             ("label.new(bar_index, high, tostring(close))", "PL012"),
@@ -171,8 +171,8 @@ class TestRemovedNames:
         ],
         ids=["security", "tostring", "iff", "transp"],
     )
-    def test_a_removed_v5_name_is_reported_on_its_line(self, v5_call: str, code: str) -> None:
-        source = f'//@version=6\nindicator("i")\n{v5_call}\n'
+    def test_a_removed_name_is_reported_on_its_line(self, old_call: str, code: str) -> None:
+        source = f'//@version=6\nindicator("i")\n{old_call}\n'
         [finding] = check(source)
         assert (finding.code, finding.line) == (code, 3)
 
@@ -198,6 +198,78 @@ class TestRemovedNames:
     def test_a_valid_v6_form_is_left_alone(self, v6_body: str) -> None:
         assert check(f"//@version=6\n{v6_body}\n") == []
 
+    @pytest.mark.parametrize(
+        ("v4_call", "v6_name"),
+        [
+            ("sma(close, 14)", "ta.sma()"),
+            ("crossover(close, open) ? 1 : 0", "ta.crossover()"),
+            ("max(close, open)", "math.max()"),
+            ("abs(close - open)", "math.abs()"),
+            ('financial("NASDAQ:AAPL", "EPS", "FQ")', "request.financial()"),
+            ("heikinashi(syminfo.tickerid)", "ticker.heikinashi()"),
+            ('tickerid("NASDAQ", "AAPL")', "ticker.new()"),
+            ('tonumber("1")', "str.tonumber()"),
+        ],
+    )
+    def test_a_v4_name_is_reported_with_its_namespace(self, v4_call: str, v6_name: str) -> None:
+        [finding] = check(f'//@version=6\nindicator("i")\nx = {v4_call}\n')
+        assert (finding.code, finding.line, finding.column) == ("PL015", 3, 5)
+        assert finding.message.endswith(f"use {v6_name}")
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            "sma(float x, int n = math.max(1, 2)) =>\n    ta.sma(x, n)\nplot(sma(close, 14))",
+            "sma(float x,\n     int n) => ta.sma(x, n)\nplot(sma(close, 14))",
+            "sma(float x, int n)\n  => ta.sma(x, n)\nplot(sma(close, 14))",
+            "export max(float a, float b) => a > b ? a : b\nplot(max(close, open))",
+            "method max(array<float> a) => a.get(0)\nplot(max(array.from(1.0)))",
+            "iff(bool a, float b, float c) => a ? b : c\nplot(iff(close > open, 1, 0))",
+            "prices = array.from(1.0, 2.0)\nplot(prices.copy().max())",
+            "prices = array.from(1.0, 2.0)\nplot(prices.copy().\n\n     max())",
+            "x = ta.\n  sma(close, 14)\nplot(x)",
+            "ma1 = array.from(1.0)\ny = ma1.\n  max()\nplot(y)",
+            'string tip = "The average\n  range (high - low)\n  and sma (14)"\nplot(close)',
+            "for i in range(0, 10)\n    log.info(str.tostring(i))",
+            "plot(nz(close[1]) + (na(close) ? 0 : 1))",
+        ],
+        ids=[
+            "own",
+            "two lines",
+            "arrow below",
+            "export",
+            "own method",
+            "removed name",
+            "method",
+            "dot above",
+            "wrapped name",
+            "name with a digit",
+            "wrapped string",
+            "loop",
+            "built in",
+        ],
+    )
+    def test_a_name_that_the_script_can_use_is_left_alone(self, body: str) -> None:
+        assert check(f'//@version=6\nindicator("i")\n{body}\n') == []
+
+    def test_a_string_without_a_closing_quote_ends_with_its_line(self) -> None:
+        source = (
+            '//@version=6\nindicator("i")\nx = "open\n    y = sma(close, 14)\nz = ema(close, 9)\n'
+        )
+        assert [finding.line for finding in check(source)] == [4, 5]
+
+    def test_the_dot_of_a_number_is_not_a_method(self) -> None:
+        source = '//@version=6\nindicator("i")\nx = 1.\nsma(close, 14)\n'
+        source += "a = array.from(1.0)\ny = a.\n  max()\n"
+        assert [finding.line for finding in check(source)] == [4]
+
+    def test_a_case_of_a_switch_defines_nothing(self) -> None:
+        source = (
+            '//@version=6\nindicator("i")\nx = switch\n'
+            "    crossover(close, open) => 1\n    => 0\nplot(x)\n"
+        )
+        assert [(finding.code, finding.line) for finding in check(source)] == [("PL015", 4)]
+
     def test_a_transp_argument_of_a_function_outside_the_table_is_left_alone(self) -> None:
         source = (
             '//@version=6\nindicator("i")\n'
@@ -219,8 +291,26 @@ class TestRemovedNames:
 class TestLongLines:
     @pytest.mark.parametrize(
         "line",
-        ["a." * 30_000, "ta.sma(" * 8_500, "f(" * 20_000 + ")" * 20_000],
-        ids=["dotted name", "open calls", "nested calls"],
+        [
+            "a." * 30_000,
+            "ta.sma(" * 8_500,
+            "f(" * 20_000 + ")" * 20_000,
+            "f()=>sma(x)\n" * 5_000,
+            "x='\n " * 12_000,
+            "x='" + "\n        y=1" * 5_000,
+            "x='" + "\n " * 29_000 + "'",
+            "x=" + " " * 30_000 + "+sma(a)" * 4_000,
+        ],
+        ids=[
+            "dotted name",
+            "open calls",
+            "nested calls",
+            "definitions",
+            "open strings",
+            "open string",
+            "long string",
+            "spaces",
+        ],
     )
     def test_a_line_of_sixty_thousand_characters_takes_seconds_at_most(self, line: str) -> None:
         started = time.perf_counter()
