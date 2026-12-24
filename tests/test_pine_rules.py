@@ -252,6 +252,13 @@ class TestRemovedNames:
     def test_a_name_that_the_script_can_use_is_left_alone(self, body: str) -> None:
         assert check(f'//@version=6\nindicator("i")\n{body}\n') == []
 
+    def test_an_import_inside_a_string_does_not_hide_a_call(self) -> None:
+        source = (
+            '//@version=6\nindicator("i")\n'
+            'x = """a\nimport a/sma/1 as sma\n"""\nplot(sma(close, 14))\n'
+        )
+        assert [(finding.code, finding.line) for finding in check(source)] == [("PL015", 6)]
+
     def test_a_string_without_a_closing_quote_ends_with_its_line(self) -> None:
         source = (
             '//@version=6\nindicator("i")\nx = "open\n    y = sma(close, 14)\nz = ema(close, 9)\n'

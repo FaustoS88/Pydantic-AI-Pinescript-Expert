@@ -281,8 +281,9 @@ def check(source: str) -> list[Finding]:
         opened = sum(map(line.count, BRACKETS)) - sum(map(line.count, BRACKETS.values()))
         depth = max(0, depth + opened)
 
-    aliases = _imported(source)
-    own = aliases | _defined("\n".join(lines))
+    text = "\n".join(lines)
+    aliases = _imported(text)
+    own = aliases | _defined(text)
     for number, line in enumerate(lines, start=1):
         for function, name_at, keywords in _calls(line):
             # a call on an imported library is not in the table, even under a built-in name
