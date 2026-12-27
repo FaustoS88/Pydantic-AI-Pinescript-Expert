@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import socket
 import threading
+import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from types import SimpleNamespace
@@ -70,6 +71,19 @@ class TestScriptErrors:
     def test_backticks_inside_a_string_stay_in_the_script(self) -> None:
         script = '//@version=6\nindicator("A")\nplot(close, title="```")'
         assert script_errors(answer_with(script)) == []
+
+    def test_many_unclosed_fences_take_less_than_a_second(self) -> None:
+        answer = "```pine\n" * 10_000
+        started = time.perf_counter()
+        assert script_errors(answer) is None
+        assert time.perf_counter() - started < 1
+
+    def test_many_blank_lines_in_snippets_take_less_than_a_second(self) -> None:
+        blanks = "\n" * 56_000
+        answer = answer_with(blanks) + "\n" + answer_with("//@version=6\n" + blanks)
+        started = time.perf_counter()
+        assert script_errors(answer) is None
+        assert time.perf_counter() - started < 1
 
     @pytest.mark.parametrize(
         "answer",

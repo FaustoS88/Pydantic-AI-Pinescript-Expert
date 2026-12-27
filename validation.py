@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import re
 import textwrap
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import Any
 
@@ -18,17 +18,31 @@ from pinescript_expert.pine_rules import check
 logger = logging.getLogger(__name__)
 
 # a fence only opens or closes at the start of its own line, so backticks in a Pine string stay code
-CODE_BLOCK = re.compile(r"^[ \t]*```[^\n]*\n(.*?)^[ \t]*`{3,}[ \t\r]*$", re.S | re.M)
+CLOSING_FENCE = re.compile(r"[ \t]*`{3,}[ \t\r]*")
 # a whole v6 script has both; a block missing either is a snippet
-VERSION = re.compile(r"^\s*//\s*@version\s*=\s*6\b", re.M)
-DECLARATION = re.compile(r"^\s*(indicator|strategy|library|study)\s*\(", re.M)
+VERSION = re.compile(r"^[^\S\n]*//\s*@version\s*=\s*6\b", re.M)
+DECLARATION = re.compile(r"^[^\S\n]*(indicator|strategy|library|study)\s*\(", re.M)
+
+
+def _code_blocks(answer: str) -> Iterator[str]:
+    """Yield the contents of each closed fence, including the original line endings."""
+    body: list[str] | None = None
+    for line in answer.split("\n"):
+        if body is None:
+            if line.lstrip(" \t").startswith("```"):
+                body = []
+        elif CLOSING_FENCE.fullmatch(line):
+            yield "".join(body)
+            body = None
+        else:
+            body.append(line + "\n")
 
 
 def script_errors(answer: str) -> list[str] | None:
     """The errors in the answer's scripts, or None when it has no whole v6 script."""
     scripts = [
         textwrap.dedent(block)
-        for block in CODE_BLOCK.findall(answer)
+        for block in _code_blocks(answer)
         if VERSION.search(block) and DECLARATION.search(block)
     ]
     if not scripts:
